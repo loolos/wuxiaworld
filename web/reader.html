@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>主线章节 · 十四书</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f7f3e8;
+      color: #233c38;
+      font:
+        17px/1.85 "Noto Serif CJK SC",
+        serif;
+    }
+    header {
+      background: #163d38;
+      color: #fff4d6;
+      padding: 24px max(5%, (100% - 1020px)/2);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 12px;
+    }
+    h1 {
+      font-size: 30px;
+      letter-spacing: 4px;
+    }
+    h2 {
+      font-size: 24px;
+    }
+    header div,
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header div {
+      justify-content: space-between;
+    }
+    a {
+      color: inherit;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 235px 1fr;
+      gap: 40px;
+      margin: 26px auto;
+      max-width: 1060px;
+      padding: 0 20px;
+    }
+    button,
+    input {
+      font: 15px/1.6 system-ui;
+      color: inherit;
+      border: 1px solid #ccc6b5;
+      padding: 8px 12px;
+      background: transparent;
+      border-radius: 4px;
+    }
+    button,
+    summary {
+      cursor: pointer;
+    }
+    button:hover,
+    summary:hover {
+      color: #ae3d27;
+    }
+    input {
+      width: 100%;
+      background: #fffcf5;
+    }
+    nav {
+      display: block;
+      margin-top: 12px;
+    }
+    nav button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: none;
+      margin-bottom: 2px;
+    }
+    nav button[aria-current="true"],
+    .primary {
+      background: #963e2b;
+      color: white;
+    }
+    section {
+      min-width: 0;
+    }
+    small,
+    aside,
+    summary,
+    footer {
+      font: 14px/1.7 system-ui;
+    }
+    small {
+      color: #8e492f;
+    }
+    article {
+      padding: 16px 0;
+      border-top: 1px solid #d6cdb9;
+    }
+    details {
+      margin: 12px 0;
+      background: #ebe6d7;
+      padding: 12px 16px;
+    }
+    summary {
+      font-weight: bold;
+    }
+    details p {
+      margin: 12px 0 0;
+    }
+    footer {
+      padding: 20px 0;
+      border-top: 1px solid #bfb79f;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    @media (max-width: 700px) {
+      main {
+        display: block;
+        margin-top: 15px;
+        padding: 0 15px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 4px;
+        margin-bottom: 20px;
+      }
+      nav button {
+        width: auto;
+        white-space: nowrap;
+      }
+      header {
+        padding: 16px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 21px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <h1>主线章节</h1>
+      <a href="https://github.com/loolos/wuxiaworld/blob/main/flow/主线章节.md"
+        >查看原文 ↗</a
+      >
+    </div>
+    <div>
+      <span>十四书 · 按聖堂存放位置排列</span
+      ><span id="count" aria-live="polite"></span>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <input
+        type="search"
+        id="search"
+        placeholder="书名、地点或事件编号"
+        aria-label="搜索章节"
+      />
+      <nav aria-label="章节目录"></nav>
+    </aside>
+    <section>
+      <div id="body"></div>
+      <footer></footer>
+      <details>
+        <summary>资料范围与顺序说明</summary>
+        <div id="notes"></div>
+      </details>
+    </section>
+  </main>
+  <script>
+    const data = "__CHAPTER_DATA__";
+    const $ = (s) => document.querySelector(s);
+    const pages = [data.start, ...data.books, data.end],
+      key = "wuxia-reading-v1";
+    let read = new Set(),
+      local = true;
+    try {
+      read = new Set(
+        JSON.parse(localStorage.getItem(key) || "[]").filter((x) =>
+          pages.some((p) => title(p) === x),
+        ),
+      );
+    } catch {
+      local = false;
+    }
+    function title(p) {
+      return p.name || p.title;
+    }
+    function add(parent, tag, value, click) {
+      const node = document.createElement(tag);
+      node.textContent = value;
+      if (click) node.onclick = click;
+      parent.append(node);
+      return node;
+    }
+    function current() {
+      const i = Number(location.hash.slice(1));
+      return Number.isInteger(i) && i >= 0 && i < pages.length ? i : 0;
+    }
+    function jump(i) {
+      $("#search").value = "";
+      if (current() === i) render();
+      else location.hash = String(i);
+    }
+    function menu() {
+      const nav = $("nav"),
+        q = $("#search").value.trim();
+      nav.replaceChildren();
+      pages.forEach((p, i) => {
+        if (q && !JSON.stringify(p).includes(q)) return;
+        const b = add(
+          nav,
+          "button",
+          (read.has(title(p)) ? "✓ " : "") +
+            (p.no
+              ? p.no.padStart(2, "0") + "  " + p.name
+              : i
+                ? "终章"
+                : "序章"),
+          () => jump(i),
+        );
+        b.setAttribute("aria-current", String(i === current()));
+      });
+      if (!nav.children.length) nav.textContent = "没有匹配章节";
+    }
+    function render() {
+      const i = current(),
+        p = pages[i],
+        body = $("#body"),
+        foot = $("footer"),
+        name = title(p);
+      body.replaceChildren();
+      foot.replaceChildren();
+      $("#count").textContent =
+        "已读 " +
+        read.size +
+        " / " +
+        pages.length +
+        (local ? "" : " · 仅本次有效");
+      menu();
+      const selected = $("nav [aria-current=true]");
+      if (selected && innerWidth <= 700)
+        $("nav").scrollLeft = selected.offsetLeft - 30;
+      add(body, "small", p.no ? "书目 " + p.no + " / 14" : i ? "卷末" : "开篇");
+      add(body, "h2", name);
+      if (p.items)
+        p.items.forEach((item, j) => {
+          const row = add(body, "article", "");
+          add(row, "small", "0" + (j + 1));
+          add(row, "p", item);
+          for (const b of data.books)
+            if (item.includes("《" + b.name + "》"))
+              add(row, "button", "查阅《" + b.name + "》", () => jump(+b.no));
+        });
+      else {
+        add(body, "p", p.remark || "");
+        for (const src of p.sources) {
+          const row = add(body, "article", "");
+          add(row, "small", "来源事件 " + src.id);
+          add(row, "p", src.where);
+          if (src.quote) {
+            const d = add(row, "details", "");
+            add(d, "summary", "展开开场对白节选");
+            add(d, "p", src.quote);
+          } else add(row, "small", "文档未列对白");
+        }
+        add(body, "small", "存放事件 " + p.deposit);
+        add(body, "p", p.slot);
+      }
+      add(foot, "button", "上一篇", () => jump(i - 1)).disabled = !i;
+      add(foot, "button", read.has(name) ? "取消已读" : "标为已读", () => {
+        if (read.has(name)) read.delete(name);
+        else read.add(name);
+        try {
+          localStorage.setItem(key, JSON.stringify([...read]));
+        } catch {
+          local = false;
+        }
+        render();
+      }).className = "primary";
+      add(foot, "button", "下一篇", () => jump(i + 1)).disabled =
+        i === pages.length - 1;
+    }
+    data.notes.items.forEach((s) => add($("#notes"), "p", s));
+    $("#search").oninput = menu;
+    window.onhashchange = render;
+    render();
+  </script>
+</html>
