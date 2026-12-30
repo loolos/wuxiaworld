@@ -1,0 +1,42 @@
+{
+ "ranger_idx": [
+  836,
+  59076,
+  97076,
+  101444,
+  114092,
+  114242
+ ],
+ "segments": {
+  "person": {
+   "bytes": 58240,
+   "record_size": 182,
+   "count": 320
+  },
+  "thing": {
+   "bytes": 38000,
+   "record_size": 190,
+   "count": 200
+  },
+  "scene": {
+   "bytes": 4368,
+   "record_size": 52,
+   "count": 84
+  },
+  "wugong": {
+   "bytes": 12648,
+   "record_size": 136,
+   "count": 93
+  },
+  "shop": {
+   "bytes": 150,
+   "record_size": 30,
+   "count": 5
+  },
+  "war": {
+   "bytes": 26040,
+   "record_size": 186,
+   "count": 140
+  }
+ }
+}
