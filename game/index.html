@@ -3,16 +3,17 @@
 <title>江湖行 · 胡斐居</title>
 <link rel="stylesheet" href="./style.css">
 <main>
-<header><b>江湖行</b><span>卷一　雪山飞狐</span><button id="rest">歇息</button><button id="restart">重开</button></header>
+<header><b>江湖行</b><span>卷一　雪山飞狐</span><button id="travel" hidden>阎基居</button><button id="rest">歇息</button><button id="restart">重开</button></header>
 <section>
 <canvas aria-label="胡斐居雪地地图"></canvas>
-<aside>胡斐居 <small id="pos"></small></aside>
+<aside><span id="place">胡斐居</span> <small id="pos"></small></aside>
 <div id="bag"></div>
 <button id="action"><img hidden alt=""><span><strong></strong><output></output></span><i>◆</i></button>
 </section>
 <footer><span>点击地图　移动</span><span>方向键 / WASD</span><span>空格　交互</span><span>R　重开</span></footer>
 <nav><button data-key="a">↖</button><button data-key="w">↗</button><button data-key="s">↙</button><button data-key="d">↘</button></nav>
-</main><dialog id="duel" aria-label="胡斐切磋">
+</main>
+<dialog id="invite"><p>邀请胡斐一同闯荡江湖？</p><form method="dialog"><button value="yes">邀请入队</button> <button value="no">稍后再说</button></form></dialog><dialog id="duel" aria-label="胡斐切磋">
 <div class="fighters">
 <div id="enemy"></div><div id="hero"></div>
 </div>
