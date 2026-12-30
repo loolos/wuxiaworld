@@ -1,6 +1,6 @@
 # 江湖行 · 胡斐居
 
-在本目录使用 Node.js 22.18+ 或 24，运行 `npm ci` 后执行 `npm run dev`。用 `npm test` 测试，`npm run build` 构建，`npm run preview` 在本地预览。构建读取仓库上级目录中的素材和事件，产物含原始素材，仅供本地使用，请勿公开部署。
+在本目录使用 Node.js 22.18+ 或 24，运行 `npm ci` 后执行 `npm run dev`。用 `npm test` 测试，`npm run build` 构建，`npm run preview` 在本地预览。本地和 [GitHub Pages](https://loolos.github.io/wuxiaworld/) 共用仓库根目录中的原版素材与事件，统一发布 `game/dist`。
 
 空格或点击下方按钮与胡斐交谈，逐句推进。方向键或 WASD 沿等距网格移动。木箱位于 (14,34) 和 (14,39)，靠近后交互。R 重置场景和行囊。
 

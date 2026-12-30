@@ -15,5 +15,5 @@ const events = Object.fromEntries(read('kdef/events.jsonl').toString().trim().sp
   .filter(e=>[1,2,7,13,832].includes(e.event)).map(e=>[e.event,e.instructions]))
 const talk = Object.fromEntries([...read('talk/talk.txt').toString().matchAll(/^\[(\d+)\] (.*)$/gm)]
   .filter(m=>+m[1]<=18).map(m=>[m[1],m[2].replaceAll('*','')]))
-const data={npc:'胡斐',map:'data:image/png;base64,'+read('maps/scenes/scene_000.png').toString('base64'),frames,events,talk,scene:json('flow/scenes.json')[0],items:json('data/thing.json').map(t=>t.name)}
+const data={npc:'胡斐',frames,events,talk,scene:json('flow/scenes.json')[0],items:json('data/thing.json').map(t=>t.name)}
 export default defineConfig({define:{GAME:JSON.stringify(data)}})
