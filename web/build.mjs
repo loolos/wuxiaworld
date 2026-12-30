@@ -1,3 +1,4 @@
+import { annotate } from "./evidence.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { strict as assert } from "node:assert";
@@ -56,7 +57,11 @@ export function parse(text) {
   return { start, end, notes, books };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const data = parse(readFileSync(path("../flow/主线章节.md"), "utf8"));
+  const data = annotate(
+    parse(readFileSync(path("../flow/主线章节.md"), "utf8")),
+    readFileSync(path("../flow/events_readable.jsonl"), "utf8"),
+    JSON.parse(readFileSync(path("../flow/scenes.json"), "utf8")),
+  );
   const page = readFileSync(path("reader.html"), "utf8");
   mkdirSync(path("dist/"), { recursive: true });
   writeFileSync(

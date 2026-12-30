@@ -155,6 +155,23 @@
         font-size: 21px;
       }
     }
+    .evidence {
+      overflow-wrap: anywhere;
+      font-size: 16px;
+    }
+    .evidence button {
+      padding: 5px 9px;
+      margin: 6px 4px 0 0;
+    }
+    .evidence button[aria-pressed="true"] {
+      background: #163d38;
+      color: #fff4d6;
+    }
+    .evidence a,
+    .evidence > small {
+      display: block;
+      margin-top: 12px;
+    }
   </style>
   <header>
     <div>
@@ -227,7 +244,16 @@
         q = $("#search").value.trim();
       nav.replaceChildren();
       pages.forEach((p, i) => {
-        if (q && !JSON.stringify(p).includes(q)) return;
+        if (
+          q &&
+          !JSON.stringify(p).includes(q) &&
+          !p.refs.some(
+            (id) =>
+              data.refs[id].notes.some((n) => n.text.includes(q)) ||
+              data.refs[id].triggers.some((t) => t.includes(q)),
+          )
+        )
+          return;
         const b = add(
           nav,
           "button",
@@ -242,6 +268,50 @@
         b.setAttribute("aria-current", String(i === current()));
       });
       if (!nav.children.length) nav.textContent = "没有匹配章节";
+    }
+    function showEvidence(parent, id) {
+      const ref = data.refs[id];
+      const box = add(parent, "details", "");
+      box.className = "evidence";
+      add(box, "summary", "事件 " + id + " · 查看入口、对白和判断");
+      add(box, "small", "初始场景表");
+      for (const place of ref.triggers) add(box, "p", place);
+      if (!ref.triggers.length)
+        add(
+          box,
+          "p",
+          "没有直接入口。后续事件可能改写场景，不能由此判定不可达。",
+        );
+      add(box, "small", "脚本注释按原行号排列，可能含互斥分支。");
+      const filters = add(box, "div", "");
+      const list = add(box, "div", "");
+      const buttons = [];
+      function filter(kind) {
+        list.replaceChildren();
+        for (const b of buttons)
+          b.setAttribute("aria-pressed", String(kind === b.textContent));
+        for (const note of ref.notes) {
+          if (kind !== "全部" && kind !== note.kind) continue;
+          const row = add(list, "p", "");
+          add(row, "small", note.row + " · " + note.kind + "　");
+          row.append(note.text);
+        }
+        if (!list.children.length) add(list, "p", "没有对应的注释。");
+      }
+      for (const kind of ["全部", "对白", "判断", "记录"]) {
+        if (kind !== "全部" && !ref.notes.some((n) => n.kind === kind))
+          continue;
+        buttons.push(add(filters, "button", kind, () => filter(kind)));
+      }
+      box.ontoggle = () => {
+        if (box.open && !list.children.length) filter("全部");
+      };
+      const link = add(box, "a", "查看原始记录 · 第 " + ref.line + " 行 ↗");
+      link.href =
+        "https://github.com/loolos/wuxiaworld/blob/main/flow/events_readable.jsonl#L" +
+        ref.line;
+      link.target = "_blank";
+      link.rel = "noopener";
     }
     function render() {
       const i = current(),
@@ -268,6 +338,7 @@
           const row = add(body, "article", "");
           add(row, "small", "0" + (j + 1));
           add(row, "p", item);
+          showEvidence(row, p.refs[j]);
           for (const b of data.books)
             if (item.includes("《" + b.name + "》"))
               add(row, "button", "查阅《" + b.name + "》", () => jump(+b.no));
@@ -277,7 +348,8 @@
         for (const src of p.sources) {
           const row = add(body, "article", "");
           add(row, "small", "来源事件 " + src.id);
-          add(row, "p", src.where);
+          add(row, "p", "文档触发点 · " + src.where);
+          showEvidence(row, +src.id);
           if (src.quote) {
             const d = add(row, "details", "");
             add(d, "summary", "展开开场对白节选");
@@ -286,6 +358,7 @@
         }
         add(body, "small", "存放事件 " + p.deposit);
         add(body, "p", p.slot);
+        showEvidence(body, +p.deposit);
       }
       add(foot, "button", "上一篇", () => jump(i - 1)).disabled = !i;
       add(foot, "button", read.has(name) ? "取消已读" : "标为已读", () => {

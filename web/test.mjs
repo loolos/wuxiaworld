@@ -27,3 +27,35 @@ test("不静默忽略缺失条目或引文", () => {
     parse(source.replace("来源事件 531，", "来源事件 000，")),
   );
 });
+
+import { annotate } from "./evidence.mjs";
+const events = readFileSync(
+  new URL("../flow/events_readable.jsonl", import.meta.url),
+  "utf8",
+);
+const scenes = JSON.parse(
+  readFileSync(new URL("../flow/scenes.json", import.meta.url), "utf8"),
+);
+test("序章、书目与终章的引用可回查，初始入口独立展示", () => {
+  const data = annotate(parse(source), events, scenes);
+  assert.equal(Object.keys(data.refs).length, 35);
+  assert.deepEqual(data.start.refs, [1, 54, 33]);
+  assert.deepEqual(data.end.refs, [1015, 1016, 1017]);
+  assert.deepEqual(data.books[3].refs, [528, 531, 1004]);
+  assert.equal(data.refs[1].notes.filter((n) => n.kind === "对白").length, 7);
+  assert.match(data.refs[1].triggers.join(""), /空格/);
+  assert(data.refs[33].notes.some((n) => n.kind === "判断"));
+  const lines = events.split("\n");
+  for (const [id, entry] of Object.entries(data.refs)) {
+    assert.equal(JSON.parse(lines[entry.line - 1]).event, +id);
+  }
+  assert.equal(data.refs[33].triggers.length, 0);
+});
+test("引用缺失和重复记录均阻止生成", () => {
+  const first = events.split("\n")[0];
+  assert.throws(() => annotate(parse(source), first, scenes), /缺少事件/);
+  assert.throws(
+    () => annotate(parse(source), first + "\n" + first, scenes),
+    /事件重复/,
+  );
+});
