@@ -1,0 +1,68 @@
+export type Point={x:number,y:number}
+export type Slot=Point & {slot:number,block:number,triggers:Record<string,number>,anim:number[]}
+export type Instruction={op:number,args:number[]}
+export function distance(a:Point,b:Point){
+  return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)
+}
+export function canMove(p:Point,slots:Slot[]){
+  return p.x>=2 && p.y>=2 && p.x<=60 && p.y<=60 &&
+    !slots.some(s=>s.block===1 && !distance(p,s))
+}
+export function* run(script:Instruction[],slot:Slot,bag:Map<number,number>){
+  for(const {op,args} of script){
+    const [a,b]=args
+    switch(op){
+      case 0: break
+      case 1: yield {line:a,face:b}; break
+      case 3:
+        if(a!==-2 || b!==-2) throw Error('尚未支持跨槽修改')
+        if(args[2]!==-2) slot.block=args[2]
+        for(const [i,key] of ['空格','物品','路过'].entries()){
+          const value=args[4+i]
+          if(value===-1) delete slot.triggers[key]
+          else if(value!==-2) slot.triggers[key]=value
+        }
+        slot.anim=slot.anim.map((v,i)=>args[7+i]===-2?v:args[7+i])
+        if(args[11]!==-2) slot.x=args[11]
+        if(args[12]!==-2) slot.y=args[12]
+        break
+      case 2: case 32: bag.set(a,(bag.get(a)??0)+b); break
+      case 37: yield {morality:a}; break
+      case 5: yield {battle:true}; return
+      default: throw Error('未支持的操作码 '+op)
+    }
+  }
+}
+
+export function destination(origin:Point,dx:number,dy:number):Point{
+  const clamp=(n:number)=>Math.max(2,Math.min(60,Math.round(n)))
+  return {x:clamp(origin.x+dx/36+dy/18),y:clamp(origin.y-dx/36+dy/18)}
+}
+export const directions=[[1,0],[0,1],[-1,0],[0,-1]]
+export function route(start:Point,target:Point,slots:Slot[]){
+  const queue=[start]
+  const seen=new Set([start.x*64+start.y])
+  const parent=new Map<Point,[Point,number]>()
+  const radius=canMove(target,slots)?0:1
+  for(const p of queue){
+    if(distance(p,target)<=radius){
+      const path:number[]=[]
+      let current=p
+      while(current!==start){
+        const [prev,index]=parent.get(current)!
+        path.push(index)
+        current=prev
+      }
+      return path.reverse()
+    }
+    directions.forEach(([dx,dy],index)=>{
+      const next={x:p.x+dx,y:p.y+dy}
+      const key=next.x*64+next.y
+      if(seen.has(key)||!canMove(next,slots)) return
+      seen.add(key)
+      queue.push(next)
+      parent.set(next,[p,index])
+    })
+  }
+  return []
+}
