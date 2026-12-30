@@ -8,14 +8,22 @@ export function canMove(p:Point,slots:Slot[]){
   return p.x>=2 && p.y>=2 && p.x<=60 && p.y<=60 &&
     !slots.some(s=>s.block===1 && !distance(p,s))
 }
-export function* run(script:Instruction[],slot:Slot,bag:Map<number,number>){
+export function* run(script:Instruction[],source:Slot,bag:Map<number,number>,slots=[source],hero={fame:0}):Generator<{line?:number,face?:number,morality?:number,ask?:boolean,battle?:number},void,boolean|undefined>{
+  let skip=0
   for(const {op,args} of script){
+    // Script jumps count 16-bit words, including each opcode.
+    if(skip>0){
+      skip-=1+args.length
+      if(skip<0) throw Error('跳转未对齐')
+      continue
+    }
     const [a,b]=args
     switch(op){
       case 0: break
       case 1: yield {line:a,face:b}; break
-      case 3:
-        if(a!==-2 || b!==-2) throw Error('尚未支持跨槽修改')
+      case 3:{
+        const slot=b===-2?source:slots.find(s=>s.slot===b)
+        if(a!==-2 || !slot) throw Error('未知事件槽')
         if(args[2]!==-2) slot.block=args[2]
         for(const [i,key] of ['空格','物品','路过'].entries()){
           const value=args[4+i]
@@ -26,9 +34,14 @@ export function* run(script:Instruction[],slot:Slot,bag:Map<number,number>){
         if(args[11]!==-2) slot.x=args[11]
         if(args[12]!==-2) slot.y=args[12]
         break
+      }
       case 2: case 32: bag.set(a,(bag.get(a)??0)+b); break
       case 37: yield {morality:a}; break
-      case 5: yield {battle:true}; return
+      case 5: skip=(yield {ask:true})?a:b; break
+      case 6: skip=(yield {battle:a})?b:args[2]; break
+      case 7: return
+      case 13: break
+      case 56: hero.fame+=a; break
       default: throw Error('未支持的操作码 '+op)
     }
   }

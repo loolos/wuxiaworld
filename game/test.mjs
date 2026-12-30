@@ -39,3 +39,61 @@ test('点击胡斐停在邻格，点击身后可以绕行',()=>{
   assert.deepEqual(route(p,scene.slots[0],scene.slots),[])
   assert.equal(route(p,{x:24,y:18},scene.slots).length,4)
 })
+
+import {Duel,damage,settle,attenuation} from './battle.ts'
+const data=JSON.parse(config.define.GAME)
+test('切磋可拒绝，事件入口保持原状',()=>{
+  const slot=structuredClone(scene.slots[0])
+  const script=run(events[2],slot,new Map())
+  assert.equal(script.next().value.line,18)
+  assert.ok(script.next().value.ask)
+  assert.ok(script.next(false).done)
+})
+for(const won of [true,false]){
+  test('切磋分支与再访 '+won,()=>{
+    const [hero,enemy]=structuredClone(data.people)
+    const duel=new Duel(hero,enemy,150,0)
+    while(duel.won===undefined) duel.play(won?'guard':'attack',()=>.5)
+    assert.equal(duel.won,won)
+    assert.ok(hero.life>=hero.max_life/5)
+    assert.equal(hero.level,won?3:1)
+    assert.equal(hero.train_points,Math.floor(duel.earned*.8))
+    assert.throws(()=>duel.play('attack'))
+    const slots=structuredClone(scene.slots)
+    const script=run(events[2],slots[0],new Map(),slots,hero)
+    script.next();script.next()
+    assert.equal(script.next(true).value.line,19)
+    assert.equal(script.next().value.battle,0)
+    assert.equal(script.next(won).value.line,won?9:7)
+    Array.from(script)
+    assert.equal(slots[0].triggers.空格,won?3:4)
+    assert.equal(slots[1].triggers.路过,won?8:9)
+    Array.from(run(events[slots[1].triggers.路过],slots[1],new Map(),slots))
+    assert.equal(slots[0].triggers.空格,won?5:6)
+  })
+}
+test('距离衰减、内力消耗与生命下限',()=>{
+  const [hero,enemy]=structuredClone(data.people)
+  assert.equal(attenuation(10),2/3)
+  assert.ok(damage(enemy,hero,1,()=>.5)>damage(enemy,hero,9,()=>.5))
+  hero.inner=0
+  const d=new Duel(hero,enemy,150,1)
+  assert.throws(()=>d.play('guard'))
+  d.play('herb',()=>.5)
+  assert.equal(d.herbs,0)
+  assert.equal(hero.inner,hero.max_inner)
+  hero.life=0
+  settle(hero,0)
+  assert.equal(hero.life,7)
+})
+test('再访按原脚本选择战斗与奖励',()=>{
+  for(const [id,warId,exp] of [[5,7,50],[6,0,150]]){
+    const script=run(events[id],structuredClone(scene.slots[0]),new Map())
+    assert.equal(script.next().value.line,20)
+    script.next()
+    script.next(true)
+    assert.equal(script.next().value.battle,warId)
+    assert.equal(data.wars.find(w=>w.id===warId).exp,exp)
+    assert.equal(script.next(false).value.line,id===5?21:7)
+  }
+})
