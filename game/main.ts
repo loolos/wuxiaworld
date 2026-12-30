@@ -1,6 +1,10 @@
+import {Duel,type Fighter} from './battle'
+import {challenge,fight} from './duel'
 import {destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
+  people:Fighter[]
+  wars:{id:number,exp:number,enemy_1:number}[]
   npc:string
   frames:Record<string,{url:string,xoff:number,yoff:number}>
   events:Record<number,Instruction[]>
@@ -21,6 +25,8 @@ async function load(id:string,url:string){
   await image.decode()
   frames.set(id,image)
 }
+const hero=GAME.people[0]
+const rest=document.querySelector<HTMLButtonElement>('#rest')!
 const slots=GAME.scene.slots
 const bag=new Map<number,number>()
 const player={x:24,y:20}
@@ -74,7 +80,34 @@ function draw(){
   document.querySelector('#pos')!.textContent=player.x+' · '+player.y
   document.querySelector('#bag')!.textContent=[...bag].map(([i,n])=>GAME.items[i]+' × '+n).join('　')
 }
+const saveKey='wuxiaworld.hufei.v1'
+function save(){
+  if(event) return
+  try{
+    localStorage.setItem(saveKey,JSON.stringify({player,slots,hero,bag:[...bag],moralityChange}))
+  }catch{rest.title='本地存储不可用，进度仅在此页面保留'}
+}
+function restore(){
+  try{
+    const data=JSON.parse(localStorage.getItem(saveKey)??'null')
+    if(!data || !Array.isArray(data.slots) || data.slots.length!==slots.length ||
+      !Number.isInteger(data.player.x)||!Number.isInteger(data.player.y)||!canMove(data.player,data.slots)) return
+    const savedBag=new Map<number,number>(data.bag)
+    for(const [id,n] of savedBag) bag.set(id,n)
+    Object.assign(player,data.player)
+    Object.assign(hero,data.hero)
+    slots.splice(0,slots.length,...data.slots)
+    moralityChange=data.moralityChange
+  }catch{rest.title='未能读取存档'}
+}
+function restart(){
+  if(!confirm('清除当前进度并重新开始？')) return
+  try{localStorage.removeItem(saveKey)}catch{}
+  location.reload()
+}
 function promptUser(){
+  save()
+  rest.textContent=[3,4].includes(slots[0].triggers.空格)?'再访':'歇息'
   face.hidden=true
   output.textContent=''
   const target=nearby()
@@ -104,20 +137,21 @@ function walkTo(e:MouseEvent){
   }
   advance()
 }
-function interact(){
+function interact(answer?:boolean){
   if(goal){stopWalking();draw()}
   if(!event){
     const target=nearby()
     if(!target) return
-    event=run(GAME.events[target.triggers.空格],target,bag)
+    event=run(GAME.events[target.triggers.空格],target,bag,slots,hero)
   }
-  const result=event.next()
+  const result=event.next(answer)
   draw()
   if(result.done){
     event=undefined
     promptUser()
     return
   }
+  action.scrollTop=0
   const msg=result.value
   face.hidden=true
   if(msg.line!==undefined){
@@ -129,9 +163,16 @@ function interact(){
     moralityChange+=msg.morality
     title.textContent='已收入行囊'
     output.textContent='本场景道德变化 '+moralityChange
-  }else{
-    title.textContent='切磋'
-    output.textContent='战斗尚未开放，点击返回场景。'
+  }else if(msg.ask){
+    challenge(hero,GAME.people[1],frames,interact)
+  }else if(msg.battle!==undefined){
+    const war=GAME.wars.find(w=>w.id===msg.battle)!
+    const duel=new Duel(hero,{...GAME.people[war.enemy_1]},war.exp,bag.get(11)??0)
+    fight(duel,frames,won=>{
+      if(duel.herbs) bag.set(11,duel.herbs)
+      else bag.delete(11)
+      interact(won)
+    })
   }
 }
 const keys=['d','s','a','w']
@@ -146,7 +187,7 @@ function move(index:number){
     Object.assign(player,p)
     step=step%6+1
     const slot=slots.find(s=>s.triggers.路过!==undefined&&!distance(s,p))
-    if(slot) event=run(GAME.events[slot.triggers.路过],slot,bag)
+    if(slot) event=run(GAME.events[slot.triggers.路过],slot,bag,slots,hero)
   }
   clearTimeout(idle)
   idle=window.setTimeout(()=>{step=0;draw()},130)
@@ -157,20 +198,39 @@ async function start(){
   title.textContent='正在载入雪山…'
   await Promise.all([load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
     ...Object.entries(GAME.frames).map(([id,f])=>load(id,f.url))])
+  restore()
   draw()
   promptUser()
   new ResizeObserver(draw).observe(canvas)
   canvas.addEventListener('click',walkTo)
-  action.addEventListener('click',interact)
-  document.querySelector('#restart')!.addEventListener('click',()=>location.reload())
+  action.addEventListener('click',()=>interact())
+  document.querySelector('#restart')!.addEventListener('click',restart)
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(button=>{
     button.onclick=()=>{stopWalking();move(keys.indexOf(button.dataset.key!))}
   })
+  rest.onclick=()=>{
+    if(event) return
+    stopWalking()
+    if(rest.textContent==='再访'){
+      const exit=slots[1]
+      event=run(GAME.events[exit.triggers.路过],exit,bag,slots,hero)
+      Object.assign(player,{x:24,y:20})
+      interact()
+    }
+    hero.life=hero.max_life
+    hero.inner=hero.max_inner
+    hero.stamina=100
+    save()
+    draw()
+    title.textContent='气力充沛 · '+hero.level+' 级'
+    output.textContent='生命 '+hero.life+'　内力 '+hero.inner+'　经验 '+hero.exp+'　声望 '+hero.fame
+  }
   window.onkeydown=e=>{
+    if(document.querySelector('dialog[open]')) return
     if(e.ctrlKey||e.altKey||e.metaKey) return
     const key=e.key.toLowerCase()
     const index=Math.max(keys.indexOf(key),arrows.indexOf(key))
-    if(key==='r') location.reload()
+    if(key==='r') restart()
     if(index>=0){e.preventDefault();stopWalking();move(index)}
     if(key===' '){e.preventDefault();if(!e.repeat) interact()}
   }
