@@ -6,7 +6,8 @@
     "test": "node --test test.mjs",
     "dev": "vite",
     "build": "tsc --noEmit --strict --target es2022 --moduleResolution bundler --module esnext main.ts && vite build --base=./",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:pages": "tsc --noEmit --strict --target es2022 --moduleResolution bundler --module esnext main.ts && vite build --config pages.config.mjs"
   },
   "keywords": [],
   "author": "",

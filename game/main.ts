@@ -1,6 +1,8 @@
 import {destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
+  map:string
+  npc:string
   frames:Record<string,{url:string,xoff:number,yoff:number}>
   events:Record<number,Instruction[]>
   scene:{slots:Slot[]}
@@ -64,7 +66,7 @@ function draw(){
       ctx.fillStyle='#ffdfa1'
       ctx.textAlign='center'
       ctx.font='11px serif'
-      ctx.fillText(isHu?'胡斐':actor.anim[0]===2468?'已取':'木箱',x,top+11)
+      ctx.fillText(isHu?GAME.npc:actor.anim[0]===2468?'已取':'木箱',x,top+11)
       continue
     }
     const {xoff,yoff}=GAME.frames[id]
@@ -77,8 +79,8 @@ function promptUser(){
   face.hidden=true
   output.textContent=''
   const target=nearby()
-  title.textContent=target ? (target.slot===0?'与胡斐交谈':'打开木箱') :
-    '靠近胡斐　'+(player.x>24?'↖':player.x<24?'↘':'')+(player.y>19?'↗':player.y<19?'↙':'')
+  title.textContent=target ? (target.slot===0?'与'+GAME.npc+'交谈':'打开木箱') :
+    '靠近'+GAME.npc+'　'+(player.x>24?'↖':player.x<24?'↘':'')+(player.y>19?'↗':player.y<19?'↙':'')
 }
 let goal:Point|undefined
 let timer:number
@@ -122,7 +124,7 @@ function interact(){
   if(msg.line!==undefined){
     face.src=GAME.frames['face'+msg.face].url
     face.hidden=false
-    title.textContent=msg.face?'胡斐':'我'
+    title.textContent=msg.face?GAME.npc:'我'
     output.textContent=GAME.talk[msg.line]
   }else if(msg.morality!==undefined){
     moralityChange+=msg.morality
@@ -154,7 +156,7 @@ function move(index:number){
 }
 async function start(){
   title.textContent='正在载入雪山…'
-  await Promise.all([load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
+  await Promise.all([load('map',GAME.map),
     ...Object.entries(GAME.frames).map(([id,f])=>load(id,f.url))])
   draw()
   promptUser()
