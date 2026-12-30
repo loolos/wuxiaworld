@@ -1,7 +1,6 @@
 import {destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
-  map:string
   npc:string
   frames:Record<string,{url:string,xoff:number,yoff:number}>
   events:Record<number,Instruction[]>
@@ -156,7 +155,7 @@ function move(index:number){
 }
 async function start(){
   title.textContent='正在载入雪山…'
-  await Promise.all([load('map',GAME.map),
+  await Promise.all([load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
     ...Object.entries(GAME.frames).map(([id,f])=>load(id,f.url))])
   draw()
   promptUser()

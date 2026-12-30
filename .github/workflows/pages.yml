@@ -24,11 +24,11 @@ jobs:
           cache-dependency-path: game/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: npm run build:pages
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
-          path: game/pages-dist
+          path: game/dist
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
