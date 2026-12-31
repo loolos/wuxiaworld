@@ -107,8 +107,8 @@ def main():
                                 encoding="utf-8"))
         entrances = []
         for s in scenes:
-            for tag, x, y in (("entry1", s["out_x1"], s["out_y1"]),
-                              ("entry2", s["out_x2"], s["out_y2"])):
+            for tag, x, y in (("entry1", s["entry_x1"], s["entry_y1"]),
+                              ("entry2", s["entry_x2"], s["entry_y2"])): 
                 if x > 0 and y:
                     entrances.append({
                         "scene": s["id"], "name": s["name"], "slot": tag,
@@ -126,8 +126,8 @@ def main():
                     "events open scenes at runtime.",
             "entrances": entrances,
             "scenes_without_entry": [s["id"] for s in scenes
-                                     if not ((s["out_x1"] > 0 and s["out_y1"])
-                                             or (s["out_x2"] > 0 and s["out_y2"]))],
+                                     if not ((s["entry_x1"] > 0 and s["entry_y1"])
+                                             or (s["entry_x2"] > 0 and s["entry_y2"]))],
         }
         (out / "entrances.json").write_text(
             json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")

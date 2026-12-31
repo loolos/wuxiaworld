@@ -12,8 +12,9 @@ goes and *which cells the player may stand on*.
 | File | Content |
 |---|---|
 | `mmap.json` | Five 480x480 grids plus derived data. `meta` holds the coordinate rules; `grids` holds the five flat layers; `blocked` lists every impassable cell as `[x, y]` |
-| `entrances.json` | Main-map entrance cells for all 79 scenes that have one (158 entries, 98 distinct cells), with scene-local spawn points and initial lock state |
+| `entrances.json` | Main-map entrance cells for all 79 scenes that have one (158 entries, 95 distinct cells), with scene-local spawn points and initial lock state |
 | `report.json` | Per-grid stats (nonzero counts, min/max, unique values) and walkable/blocked totals |
+| `scene_raw.json` | Unnamed raw dump of the 84 scene records (`<h10s20h`, name field dropped): `[id, music_out, music_in, jump_scene, enter_condition, entry_x1, entry_y1, entry_x2, entry_y2, in_x, in_y, exit_x1, exit_x2, exit_x3, exit_y1, exit_y2, exit_y3, jump_x1, jump_y1, jump_x2, jump_y2]`. Use it to verify the field order behind `data/scene.json` |
 | `extract_grids.py` | The generator. Standard library only; run it against a local game directory to rebuild the JSON files |
 
 ## Coordinate system
@@ -69,13 +70,16 @@ Water is **passable**: standing on a water tile only toggles a
 ## Scene entrances
 
 `entrances.json` was derived from the decoded scene table
-(`data/scene.json` in the local asset extraction), fields `out_x1/y1`
-and `out_x2/y2` (the "outside entrance" pair), `in_x/in_y` (spawn
-point inside the 64x64 scene) and `enter_condition`.
+(`data/scene.json` in the local asset extraction), fields `entry_x1/y1`
+and `entry_x2/y2` (the main-map "outside entrance" pair, in 480x480
+coordinates), `in_x/in_y` (spawn point inside the 64x64 scene) and
+`enter_condition`. The scene-local exits are `exit_x1..3` / `exit_y1..3`
+in the same table — they are not main-map coordinates.
 
 - Stepping onto an entrance cell enters that scene, **checked before
-  the walkability test** — 4 entrance records sit on building-footprint
-  cells and still work. Do not filter entrances by `walkable`.
+  the walkability test** — all 158 entrance records sit on
+  building-footprint cells (`walkable: false`), so never filter
+  entrances by walkability.
 - `enter_condition` is the **initial** state only: `0` = open,
   `1` = locked, `2` = requires lightness >= 70. Runtime events unlock
   scenes (opcode 39 unlocks one scene, opcode 54 unlocks all except
