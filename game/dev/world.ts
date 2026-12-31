@@ -7,7 +7,8 @@ import {cellAt,drawWorld} from '../ui/worldview'
 
 const params=new URLSearchParams(location.search)
 const number=(key:string,fallback:number)=>{
-  const value=Number(params.get(key))
+  // Number(null) is 0, so a missing key needs its own check.
+  const value=Number(params.get(key)||NaN)
   return Number.isFinite(value)?value:fallback
 }
 const state:State=newGame()
@@ -15,8 +16,7 @@ state.world={x:number('x',84),y:number('y',93)}
 state.player={...state.world}
 state.direction=number('dir',3)
 const step=number('step',0)
-const targetParam=params.get('target')
-const target=targetParam===null||targetParam===''||!Number.isFinite(Number(targetParam))?undefined:Number(targetParam)
+const target=number('target',5)
 const canvas=document.querySelector<HTMLCanvasElement>('canvas')!
 let goal:State['player']|undefined
 const assets=await loadWorld()
