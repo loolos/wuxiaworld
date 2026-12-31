@@ -77,13 +77,27 @@ export function doorstep(map:WorldMap,data:GameData,scene:number):Point|undefine
 }
 
 /**
- * Walk to the target as direction indexes. When the target is a gate the
- * last step lands on the gate cell; other gates are never crossed.
+ * Walk to the target as direction indexes. When the target is a gate,
+ * landing on any gate of the same scene counts as arrival; gates of
+ * other scenes are never crossed.
  */
 export function worldRoute(map:WorldMap,data:GameData,from:Point,to:Point,limit=Infinity):number[]{
-  // A gate is only standable as the final target; other gates block the way.
-  const free=(p:Point)=>p.x===to.x&&p.y===to.y
-    ? gateAt(data,p)!==undefined||canStand(map,p)
-    : gateAt(data,p)===undefined&&canStand(map,p)
-  return route(from,to,free,free(to)?0:1,limit)
+  const targetScene=gateAt(data,to)
+  if(targetScene===undefined){
+    const free=(p:Point)=>gateAt(data,p)===undefined&&canStand(map,p)
+    return route(from,to,free,free(to)?0:1,limit)
+  }
+  // Only the target scene's gates are standable; every other gate blocks.
+  const free=(p:Point)=>{
+    const scene=gateAt(data,p)
+    return scene===undefined?canStand(map,p):scene===targetScene
+  }
+  const gates=data.scenes[targetScene].gates
+  if(gates.some(g=>g.x===from.x&&g.y===from.y)) return []
+  let best:number[]|undefined
+  for(const gate of gates){
+    const path=route(from,gate,free,0,limit)
+    if(path.length>0&&(!best||path.length<best.length)) best=path
+  }
+  return best??[]
 }

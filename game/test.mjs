@@ -133,6 +133,27 @@ test('worldRoute 最后一步踏上入口且不经过其他入口',()=>{
     assert.equal(gateAt(data,p),undefined)
   }
 })
+test('worldRoute 目标为入口时走到同一场景的任意入口',()=>{
+  const path=worldRoute(world,data,{x:84,y:93},{x:120,y:341})
+  assert.ok(path.length>0)
+  let at={x:84,y:93}
+  for(const step of path) at={x:at.x+directions[step][0],y:at.y+directions[step][1]}
+  assert.ok(data.scenes[17].gates.some(g=>g.x===at.x&&g.y===at.y))
+})
+test('所有场景的每个入口都能从 (84,93) 走到',()=>{
+  for(const [id,scene] of data.scenes.entries()){
+    for(const gate of scene.gates){
+      const path=worldRoute(world,data,{x:84,y:93},gate)
+      assert.ok(path.length>0,`scene ${id} gate ${gate.x},${gate.y}`)
+      let at={x:84,y:93}
+      for(const step of path) at={x:at.x+directions[step][0],y:at.y+directions[step][1]}
+      assert.ok(scene.gates.some(g=>g.x===at.x&&g.y===at.y),`scene ${id} ended at ${at.x},${at.y}`)
+    }
+  }
+})
+test('worldRoute 的 limit 超出范围返回空数组',()=>{
+  assert.deepEqual(worldRoute(world,data,{x:84,y:93},{x:120,y:341},10),[])
+})
 test('route 在大坐标上不冲突',()=>{
   assert.equal(route({x:100,y:100},{x:101,y:164},()=>true).length,65)
 })
