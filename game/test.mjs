@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {destination,route,canMove,run} from './engine.ts'
+import {walkFrame,directions,destination,route,canMove,run} from './engine.ts'
 import config from './vite.config.mjs'
 const {scene,events,talk}=JSON.parse(config.define.GAME)
 test('胡斐阻挡与边界',()=>{
@@ -186,4 +186,19 @@ test('胡斐持刀出战可击败苗人凤',()=>{
   const duel=new Duel(hu,{...data.people[3]},500,0)
   while(duel.won===undefined) duel.play(hu.inner>=5?'guard':'attack',()=>.5)
   assert.ok(duel.won)
+})
+
+test('四个等距方向使用对应的站立帧和六张行走帧',()=>{
+  const origin={x:30,y:30}
+  for(const [dx,dy,first] of [[18,9,2508],[-18,9,2522],[-18,-9,2515],[18,-9,2501]]){
+    const target=destination(origin,dx,dy)
+    const path=route(origin,target,[])
+    assert.equal(path.length,1)
+    assert.deepEqual(directions[path[0]],[target.x-origin.x,target.y-origin.y])
+    for(let step=0;step<=6;step++){
+      const frame=walkFrame(path[0],step)
+      assert.equal(frame,first+step)
+      assert.ok(data.frames[frame])
+    }
+  }
 })

@@ -71,6 +71,12 @@ export function destination(origin:Point,dx:number,dy:number):Point{
   return {x:clamp(origin.x+dx/36+dy/18),y:clamp(origin.y-dx/36+dy/18)}
 }
 export const directions=[[1,0],[0,1],[-1,0],[0,-1]]
+
+// Grid steps project to ↘ ↙ ↖ ↗. MMAP stores the groups in ↗ ↘ ↖ ↙ order.
+const standingFrames=[2508,2522,2515,2501]
+export function walkFrame(direction:number,step:number){
+  return standingFrames[direction]+step
+}
 export function route(start:Point,target:Point,slots:Slot[]){
   const queue=[start]
   const seen=new Set([start.x*64+start.y])
