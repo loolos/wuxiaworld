@@ -21,7 +21,7 @@ function person(p){
 /** Where people arrive on foot and the cells that lead outside. */
 function door(s){
   if(!s) return {entry:{x:-1,y:-1},exits:[]}
-  const cells=new Map(seq(3).map(i=>[s['out_x'+i]+','+s['out_y'+i],{x:s['out_x'+i],y:s['out_y'+i]}]))
+  const cells=new Map(seq(3).map(i=>[s['exit_x'+i]+','+s['exit_y'+i],{x:s['exit_x'+i],y:s['exit_y'+i]}]))
   return {entry:{x:s.in_x,y:s.in_y},exits:[...cells.values()].filter(p=>p.x>0&&p.y>0)}
 }
 export function loadData(){
