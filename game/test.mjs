@@ -4,6 +4,7 @@ import {existsSync,readFileSync} from 'node:fs'
 import {loadData,imagePaths} from './build/data.mjs'
 import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
 import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
+import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
@@ -354,6 +355,34 @@ test('旧版存档迁移后可继续',()=>{
   assert.deepEqual(loadSave(store,data,replayVisits).bag,state.bag)
   clearSave(store)
   assert.equal(store.map.size,0)
+})
+test('更新后回到同一句对白，脚本变化时退回存档',()=>{
+  // Stop at every point of the ambush and of the last visit, then compare the endings.
+  const cases=[[()=>at(50,20,19),{event:20,slot:0}],[()=>{const s=withHu();replayVisits(s,data,5);return s},{event:33,slot:8,visit:5}]]
+  for(const [make,where] of cases) for(let stop=1;;stop++){
+    const open=(state,t)=>t.visit===undefined?event(state,t.event,t.slot):openVisit(state,data,t.visit)
+    const state=make(),trail={...where,before:serialize(state,data),answers:[]}
+    const script=open(state,trail)
+    let result,answer
+    for(let i=0;i<stop;i++){
+      trail.answers.push(answer??null)
+      result=script.next(answer)
+      if(result.done) break
+      answer=['ask','battle'].includes(result.value.type)?true:undefined
+    }
+    if(result.done){assert.ok(stop>5);break}
+    // A battle changes numbers that the answers alone cannot reproduce.
+    person(state,data,0).exp=1234
+    const text=pack(trail,state,data,result.value,true)
+    const back=unpack(text,data,open)
+    assert.deepEqual(back.command,result.value)
+    assert.equal(back.won,true)
+    for(let n=script.next(answer);!n.done;) n=script.next(true)
+    for(let n=back.script.next(answer);!n.done;) n=back.script.next(true)
+    assert.equal(serialize(back.state,data),serialize(state,data))
+    const changed={...data,events:{...data.events,[where.event]:[[1,999,0],[7]]}}
+    assert.equal(unpack(text,changed,(s,t)=>run({state:s,data:changed,scene:s.scene,slot:t.slot},t.event)),undefined)
+  }
 })
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)

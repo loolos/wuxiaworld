@@ -87,3 +87,6 @@ aside,#bag{pointer-events:none}
 #travel:not([hidden]):enabled+#rest{margin-left:0}
 #bag{max-width:54%}
 @media(max-width:540px){header{gap:4px;padding:5px}header b{font-size:16px}header button,#restart,#rest{font-size:13px;padding:8px 6px}}
+header button{white-space:nowrap}
+#update.ready{background:#8a4b1c;border-color:#ffcb50;color:#fff}
+#notice{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:88%;padding:12px 18px;background:#152527f5;border:1px solid #ffcb50;text-align:center;pointer-events:none}
