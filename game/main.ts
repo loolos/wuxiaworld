@@ -1,10 +1,13 @@
-import {Duel,type Fighter} from './battle'
+import {visits,visitSlots,ready,recover} from './story'
+import {Duel,settle,type Fighter} from './battle'
 import {challenge,fight} from './duel'
 import {destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
+  locations:Record<string,Slot[]>
+  blade:{attack_10:number,inner_cost:number}
   people:Fighter[]
-  wars:{id:number,exp:number,enemy_1:number}[]
+  wars:{id:number,exp:number,enemy_1:number,enemy_2:number,enemy_3:number,enemy_4:number}[]
   npc:string
   frames:Record<string,{url:string,xoff:number,yoff:number}>
   events:Record<number,Instruction[]>
@@ -41,18 +44,51 @@ function script(id:number,slot:Slot,used?:number){
 const bag=new Map<number,number>()
 const player={x:24,y:20}
 let direction=3,step=0,moralityChange=0
+let chapter=0
+let visit:typeof visits[number]|undefined
+let victory=false
+const hu={...GAME.people[1]}
+function startVisit(){
+  if(!ready(chapter,bag)) return
+  visit=visits[chapter]
+  victory=false
+  const local=visitSlots(GAME.locations[visit.map])
+  event=run(GAME.events[visit.id],local[visit.slot],bag,local,hero,team,visit.item)
+  interact()
+}
+function finishVisit(){
+  if(!visit) return
+  if(visit.id!==33 || victory){
+    chapter++
+    if(visit.id!==33){
+      // Condense training between visits until the full cultivation system exists.
+      settle(hu,1200,()=>.5)
+      if(chapter===5){
+        hu.power=GAME.blade.attack_10
+        hu.cost=GAME.blade.inner_cost*5
+      }
+    }
+  }
+  visit=undefined
+  draw()
+}
 let event:ReturnType<typeof run>|undefined
 const project=({x,y}:Point)=>({x:1008+18*(x-y),y:9*(x+y)+13})
 function nearby(){
   return slots.find(s=>s.triggers.空格!==undefined && distance(player,s)<=1)
 }
 function draw(){
-  const center=project(player)
+  const center=project(visit??player)
   const zoom=Math.min(1.75,Math.max(1.1,Math.min(canvas.clientWidth,canvas.clientHeight)/275))
   canvas.width=Math.round(canvas.clientWidth/zoom)
   canvas.height=Math.round(canvas.clientHeight/zoom)
   ctx.translate(Math.floor(canvas.width/2)-center.x,Math.floor(canvas.height/2)-center.y)
-  ctx.drawImage(frames.get(away()?'yan':'map')!,0,0)
+  ctx.drawImage(frames.get(visit?.map??(away()?'yan':'map'))!,0,0)
+  if(visit){
+    document.querySelector('#place')!.textContent=visit.place
+    document.querySelector('#pos')!.textContent=visit.label
+    return
+  }
   if(goal){
     const {x,y}=project(goal)
     ctx.beginPath()
@@ -96,7 +132,7 @@ const saveKey='wuxiaworld.hufei.v1'
 function save(){
   if(event) return
   try{
-    localStorage.setItem(saveKey,JSON.stringify({player,slots:home,yan:GAME.yan,away:away(),team,hero,bag:[...bag],moralityChange}))
+    localStorage.setItem(saveKey,JSON.stringify({chapter,hu,player,slots:home,yan:GAME.yan,away:away(),team,hero,bag:[...bag],moralityChange}))
   }catch{rest.title='本地存储不可用，进度仅在此页面保留'}
 }
 function restore(){
@@ -114,6 +150,10 @@ function restore(){
       if(data.away) slots=GAME.yan
     }
     if(data.team?.includes(1)) team.push(1)
+    if(team.length && Number.isInteger(data.chapter) && data.chapter>=0 && data.chapter<=visits.length){
+      chapter=data.chapter
+      Object.assign(hu,data.hu)
+    }
     moralityChange=data.moralityChange
   }catch{rest.title='未能读取存档'}
 }
@@ -126,7 +166,8 @@ function promptUser(){
   save()
   travel.hidden=home[0].triggers.空格===1
   travel.textContent=away()?'回胡斐居':'去阎基居'
-  travel.disabled=!!team.length
+  if(team.length) travel.textContent=visits[chapter]?.label??'已得天书'
+  travel.disabled=!!team.length && !ready(chapter,bag)
   rest.textContent=!away() && [3,4].includes(slots[0].triggers.空格)?'再访':'歇息'
   face.hidden=true
   output.textContent=''
@@ -141,7 +182,8 @@ function promptUser(){
     return
   }
   if(team.length && !target){
-    title.textContent='胡斐已入队 · 刀谱归还'
+    title.textContent=chapter===visits.length?'已得《飛狐外傳》与冷月宝刀':'胡斐同行 · '+visits[chapter].label
+    output.textContent=chapter===5?'胡家刀法十级 · 由胡斐出战':chapter===visits.length?'卷一 · 胡苗恩怨已了':'点击此处继续 · 胡斐 '+hu.level+' 级'
     return
   }
   title.textContent=target ? (target.slot===0?'与'+GAME.npc+'交谈':'打开木箱') :
@@ -174,7 +216,10 @@ function interact(answer?:boolean){
   if(goal){stopWalking();draw()}
   if(!event){
     const target=nearby()
-    if(!target) return
+    if(!target){
+      if(team.length) startVisit()
+      return
+    }
     const give=!away() && target.slot===0 && bag.has(133)
     event=give?script(target.triggers.物品,target,133):script(target.triggers.空格,target)
   }
@@ -182,6 +227,7 @@ function interact(answer?:boolean){
   draw()
   if(result.done){
     event=undefined
+    finishVisit()
     promptUser()
     return
   }
@@ -191,9 +237,10 @@ function interact(answer?:boolean){
   if(msg.line!==undefined){
     face.src=GAME.frames['face'+msg.face].url
     face.hidden=false
-    title.textContent=msg.face?GAME.people[msg.face].name:'我'
+    title.textContent=msg.face===97?'神龙教徒':msg.face?GAME.people[msg.face].name:'我'
     output.textContent=GAME.talk[msg.line]
   }else if(msg.defeat){
+    visit=undefined
     event=undefined
     slots=home
     Object.assign(player,{x:24,y:20})
@@ -208,22 +255,35 @@ function interact(answer?:boolean){
     invite.showModal()
   }else if(msg.morality!==undefined){
     moralityChange+=msg.morality
-    title.textContent=msg.morality<0?'已收入行囊':team.length?'胡斐已入队':'刀谱已归还'
-    output.textContent='本场景道德变化 '+moralityChange
+    title.textContent=visit?visit.label+' · 品德 +'+msg.morality:msg.morality<0?'已收入行囊':team.length?'胡斐已入队':'刀谱已归还'
+    output.textContent=visit?({28:'获得七心海棠',30:'前往药王庄求解药',41:'获得苗人凤眼毒解药',32:'交付解药',33:'获得冷月宝刀与《飛狐外傳》'} as Record<number,string>)[visit.id]:'本场景道德变化 '+moralityChange
   }else if(msg.ask){
-    challenge(hero,GAME.people[1],frames,interact)
+    if(visit?.id===33){
+      recover(hu)
+      challenge(hu,GAME.people[3],frames,interact)
+    }else challenge(hero,GAME.people[1],frames,interact)
   }else if(msg.battle!==undefined){
     const war=GAME.wars.find(w=>w.id===msg.battle)!
-    const duel=new Duel(hero,{...GAME.people[war.enemy_1]},war.exp,bag.get(11)??0)
-    fight(duel,frames,won=>{
-      if(duel.herbs) bag.set(11,duel.herbs)
-      else bag.delete(11)
-      if(!won && away()){
-        // Restore the ambush trigger for a retry instead of ending the save.
-        GAME.yan[0].triggers.路过=20
-      }
-      interact(won)
-    })
+    const roster=[war.enemy_1,war.enemy_2,war.enemy_3,war.enemy_4].filter(id=>id>=0)
+    const fighter=war.id===4?hu:hero
+    function round(index:number){
+      const last=index===roster.length-1
+      const duel=new Duel(fighter,{...GAME.people[roster[index]]},last?war.exp:0,bag.get(11)??0)
+      fight(duel,frames,won=>{
+        if(duel.herbs) bag.set(11,duel.herbs)
+        else bag.delete(11)
+        if(won && !last){
+          fighter.inner=Math.min(fighter.max_inner,fighter.inner+30)
+          fighter.life=Math.min(fighter.max_life,fighter.life+15)
+          round(index+1)
+          return
+        }
+        if(!won && away()) GAME.yan[0].triggers.路过=20
+        victory=won
+        interact(won)
+      },roster.length>1?'救援 '+(index+1)+'/4 · ':'',!last)
+    }
+    round(0)
   }
 }
 const keys=['d','s','a','w']
@@ -247,7 +307,8 @@ function move(index:number){
 }
 async function start(){
   title.textContent='正在载入雪山…'
-  await Promise.all([load('yan',new URL('../maps/scenes/scene_050.png',import.meta.url).href),load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
+  await Promise.all([load('miao',new URL('../maps/scenes/scene_024.png',import.meta.url).href),
+    load('medicine',new URL('../maps/scenes/scene_049.png',import.meta.url).href),load('yan',new URL('../maps/scenes/scene_050.png',import.meta.url).href),load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
     ...Object.entries(GAME.frames).map(([id,f])=>load(id,f.url))])
   restore()
   draw()
@@ -262,6 +323,7 @@ async function start(){
   travel.onclick=()=>{
     if(event) return
     stopWalking()
+    if(team.length){startVisit();return}
     slots=away()?home:GAME.yan
     Object.assign(player,away()?{x:20,y:19}:{x:24,y:20})
     draw()

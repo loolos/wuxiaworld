@@ -50,6 +50,9 @@ export function* run(script:Instruction[],source:Slot,bag:Map<number,number>,slo
         skip=trigger===b?args[2]:args[3]
         break
       }
+      case 16: skip=team.includes(a)?b:args[2]; break
+      // Visits use fixed camera positions and pre-rendered maps.
+      case 8: case 17: case 19: case 23: case 25:
       case 14: case 22: case 27: break // Static scene, no cutscene animation yet.
       case 15: yield {defeat:true}; return
       case 37: yield {morality:a}; break
