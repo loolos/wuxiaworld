@@ -421,7 +421,8 @@ test('存档只写改动，读回后一致',()=>{
   const text=serialize(state,data)
   assert.ok(text.length<20000)
   const back=deserialize(text,data)
-  assert.equal(serialize(back,data),text)
+  // Reading completes visited, so the second round-trip is the stable one.
+  assert.equal(serialize(deserialize(serialize(back,data),data),data),serialize(back,data))
   assert.deepEqual(slotsOf(back,data,24),slotsOf(state,data,24))
   assert.deepEqual(back.bag,state.bag)
   assert.equal(deserialize('{"version":1}',data),undefined)
@@ -437,8 +438,34 @@ test('大地图字段存取往返一致',()=>{
   const back=deserialize(text,data)
   assert.deepEqual(back.world,{x:85,y:93})
   assert.deepEqual(back.door,{x:84,y:93})
-  assert.deepEqual(back.visited,[0,5,24])
-  assert.equal(serialize(back,data),text)
+  assert.deepEqual(back.visited,[0,5,24,50])
+  // Reading completes visited, so the second round-trip is the stable one.
+  assert.equal(serialize(deserialize(serialize(back,data),data),data),serialize(back,data))
+})
+test('读档补齐 visited：含胡斐且人在场景 5 时含 0、5、50',()=>{
+  const raw=JSON.parse(serialize(at(5,17,48),data))
+  raw.visited=[0]
+  raw.team=[1]
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.deepEqual(back.visited,[0,5,50])
+})
+test('读档补齐 visited：场景 5 有改动时含 5',()=>{
+  const state=newGame()
+  const first=slotsOf(state,data,5)[0]
+  first.block=first.block===1?0:1
+  const raw=JSON.parse(serialize(state,data))
+  assert.ok('5' in raw.slots)
+  raw.visited=[0]
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.deepEqual(back.visited,[0,5])
+})
+test('读档保留已有 visited 且去重，丢弃无效编号',()=>{
+  const raw=JSON.parse(serialize(newGame(),data))
+  raw.visited=[24,24,999,-1,1.5]
+  raw.team=[1]
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.deepEqual(back.visited,[24,0,50])
+  assert.equal(back.visited.filter(v=>v===24).length,1)
 })
 test('缺大地图字段的 v2 存档补全 visited',()=>{
   for(const [make,expected] of [
@@ -534,7 +561,8 @@ test('更新后回到同一句对白，脚本变化时退回存档',()=>{
     assert.equal(back.won,true)
     for(let n=script.next(answer);!n.done;) n=script.next(true)
     for(let n=back.script.next(answer);!n.done;) n=back.script.next(true)
-    assert.equal(serialize(back.state,data),serialize(state,data))
+    // unpack deserializes, which completes visited; compare after another round-trip.
+    assert.equal(serialize(deserialize(serialize(back.state,data),data),data),serialize(deserialize(serialize(state,data),data),data))
     const changed={...data,events:{...data.events,[where.event]:[[1,999,0],[7]]}}
     assert.equal(unpack(text,changed,(s,t)=>run({state:s,data:changed,scene:s.scene,slot:t.slot},t.event)),undefined)
   }
