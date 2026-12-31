@@ -2,6 +2,29 @@ import {route} from './nav.ts'
 import type {GameData,Point} from './types.ts'
 
 export const SIZE=480
+
+/** Pixel offset from the canvas centre -> cell. center is the player's cell. */
+export function cellFrom(center:Point,dx:number,dy:number):Point{
+  const v=dy+8.5
+  return {x:center.x+Math.round(dx/36+v/18),y:center.y+Math.round(v/18-dx/36)}
+}
+
+/** Cells that may touch the screen, by v=x+y ascending, x ascending within a row. */
+export function* visibleRows(center:Point,view:{width:number,height:number}):IterableIterator<{v:number,row:Point[]}>{
+  const u0=Math.floor(-view.width/36)-6,u1=Math.ceil(view.width/36)+6
+  const v0=Math.floor(-view.height/18)-1,v1=Math.ceil(view.height/18)+19
+  const baseU=center.x-center.y,baseV=center.x+center.y
+  for(let dv=v0;dv<=v1;dv++){
+    const row:Point[]=[]
+    for(let du=u0;du<=u1;du++){
+      if((du+dv)%2!==0) continue
+      const u=baseU+du,v=baseV+dv
+      const x=(u+v)/2,y=(v-u)/2
+      if(x>=0&&x<SIZE&&y>=0&&y<SIZE) row.push({x,y})
+    }
+    if(row.length) yield {v:baseV+dv,row}
+  }
+}
 const CELLS=SIZE*SIZE
 const PLANE=CELLS*2
 /** Decompressed map.dat: earth, surface, building (u16 LE each) then flags (u8). */
@@ -43,14 +66,13 @@ export function canStand(map:WorldMap,p:Point):boolean{
 const gateIndex=new WeakMap<GameData,Map<number,number>>()
 /** Scene number for the gate at p, if any. Cached per GameData. */
 export function gateAt(data:GameData,p:Point):number|undefined{
-  let index=gateIndex.get(data)
-  if(!index){
-    index=new Map<number,number>()
-    data.scenes.forEach((scene,sceneId)=>{
-      for(const gate of scene.gates) if(!index.has(gate.y*SIZE+gate.x)) index.set(gate.y*SIZE+gate.x,sceneId)
-    })
-    gateIndex.set(data,index)
-  }
+  const cached=gateIndex.get(data)
+  if(cached) return cached.get(p.y*SIZE+p.x)
+  const index=new Map<number,number>()
+  data.scenes.forEach((scene,sceneId)=>{
+    for(const gate of scene.gates) if(!index.has(gate.y*SIZE+gate.x)) index.set(gate.y*SIZE+gate.x,sceneId)
+  })
+  gateIndex.set(data,index)
   return index.get(p.y*SIZE+p.x)
 }
 
