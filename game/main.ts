@@ -3,16 +3,18 @@ import images from 'virtual:game-images'
 import data from 'virtual:game-data'
 import {arm,Duel,type Fighter} from './core/battle'
 import {directions,destination,route,targetAt} from './core/nav'
+import {pack,resumeKey,unpack,type Trail} from './core/resume'
 import {clearSave,loadSave,saveKey,serialize} from './core/save'
 import {checkpoint,person,slotsOf,type State} from './core/state'
 import type {Point,Slot} from './core/types'
-import {run,rest as restTeam,type Script,type Context} from './core/vm'
+import {run,rest as restTeam,type Command,type Script,type Context} from './core/vm'
 import {canMove,distance,nearby,slotAt} from './core/world'
 import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,trips,useText,visits,type Visit} from './content/story'
 import {views} from './content/scenes'
 import {facePath,loadAll,scenePath,url,warPath} from './ui/assets'
 import {choose,fight,fightImages} from './ui/duel'
 import {draw as drawScene,projector} from './ui/render'
+import {hasUpdate} from './ui/update'
 
 const $=<T extends HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 const canvas=$<HTMLCanvasElement>('canvas')
@@ -32,6 +34,9 @@ let visit:Visit|undefined
 let warAhead:number|undefined
 let won=false
 let undo=()=>{}
+/** What it takes to reach the current line again after an update. */
+let trail:Trail|undefined
+let lastCommand:Command|undefined
 /** True while images load or a dialog is open. Input is ignored meanwhile. */
 let busy=true
 let step=0
@@ -167,6 +172,7 @@ function begin(event:number,slot:number,used?:number){
   warAhead=data.events[event].find(i=>i[0]===6)?.[1]
   slotsOf(state,data)
   undo=checkpoint(state)
+  trail={before:serialize(state,data),event,slot,used,answers:[]}
   script=run(context(slot,used),event)
   resume()
 }
@@ -178,6 +184,7 @@ async function beginVisit(){
   won=false
   warAhead=data.events[visit.event].find(i=>i[0]===6)?.[1]
   undo=checkpoint(state)
+  trail={before:serialize(state,data),event:visit.event,slot:visit.slot,visit:state.chapter,answers:[]}
   script=openVisit(state,data)
   resume()
 }
@@ -197,18 +204,23 @@ function interact(){
   else begin(target.triggers.空格,target.slot)
 }
 function resume(answer?:boolean){
+  trail!.answers.push(answer??null)
   const result=script!.next(answer)
   draw()
   if(result.done){
     script=undefined
+    trail=undefined
     if(visit && (visits[state.chapter].event!==33||won)) finishVisit(state,data)
     visit=undefined
     draw()
     prompt()
     return
   }
+  present(result.value)
+}
+function present(command:Command){
+  lastCommand=command
   action.scrollTop=0
-  const command=result.value
   switch(command.type){
     case 'say':{
       const name=command.face?data.people.find(p=>p.head===command.face)?.name??'':'我'
@@ -236,6 +248,7 @@ function resume(answer?:boolean){
 async function retreat(){
   undo()
   script=undefined
+  trail=undefined
   visit=undefined
   await loading(sceneImages(start.scene))
   state.scene=start.scene
@@ -338,9 +351,66 @@ function takeRest(){
   const hero=person(state,data,HERO)
   show('气力充沛 · '+hero.level+' 级','生命 '+hero.life+'　内力 '+hero.inner+'　经验 '+hero.exp+'　声望 '+hero.fame)
 }
+// ---- updates ----
+
+const update=$<HTMLButtonElement>('#update')
+const notice=$('#notice')
+let noticeTimer:number
+let lastCheck=0
+function notify(text:string){
+  notice.textContent=text
+  notice.hidden=false
+  clearTimeout(noticeTimer)
+  noticeTimer=window.setTimeout(()=>{notice.hidden=true},2600)
+}
+async function checkUpdate(manual:boolean){
+  if(manual){
+    if(update.classList.contains('ready')){applyUpdate();return}
+    update.disabled=true
+    notify('正在检查更新…')
+  }
+  lastCheck=Date.now()
+  try{
+    const found=await hasUpdate()
+    if(found){
+      update.textContent='立即更新'
+      update.classList.add('ready')
+      notify('发现新版本，点「立即更新」，进度会保留')
+    }else if(manual) notify('已是最新版本')
+  }catch(e){
+    console.warn(e)
+    if(manual) notify('检查失败，请确认网络后重试')
+  }finally{update.disabled=false}
+}
+function applyUpdate(){
+  if(busy) return
+  stopWalking()
+  try{
+    if(script&&trail&&lastCommand) localStorage.setItem(resumeKey,pack(trail,state,data,lastCommand,won))
+    else localStorage.setItem(saveKey,serialize(state,data))
+  }catch{
+    // Without storage a reload would erase everything, so the player decides.
+    if(!confirm('浏览器无法保存进度，更新后会重新开始。仍要更新？')) return
+  }
+  location.reload()
+}
+/** Picks up a dialogue that an update interrupted. The note is used once. */
+function takeResume(){
+  const text=localStorage.getItem(resumeKey)
+  if(!text) return
+  localStorage.removeItem(resumeKey)
+  const found=unpack(text,data,(from,t)=>t.visit===undefined
+    ?run({state:from,data,scene:from.scene,slot:t.slot,used:t.used,skip:skipped},t.event)
+    :openVisit(from,data,t.visit))
+  if(!found||!views[found.state.scene]) return
+  ;({state,script,trail,undo,won}=found)
+  visit=trail!.visit===undefined?undefined:visits[trail!.visit]
+  warAhead=data.events[trail!.event].find(i=>i[0]===6)?.[1]
+  return found.command
+}
 function restart(){
   if(!confirm('清除当前进度并重新开始？')) return
-  try{clearSave(localStorage)}catch{}
+  try{clearSave(localStorage);localStorage.removeItem(resumeKey)}catch{}
   location.reload()
 }
 const keys=['d','s','a','w']
@@ -351,8 +421,10 @@ async function init(){
     const saved=loadSave(localStorage,data,replayVisits)
     if(saved && views[saved.scene]) state=saved
   }catch(e){console.error(e);rest.title='未能读取存档'}
+  let pending:Command|undefined
+  try{pending=takeResume()}catch(e){console.error(e)}
   // Never leave the player inside a wall that an older version did not have.
-  if(!moveTo(state.player)){
+  if(!script && !moveTo(state.player)){
     const p=[...Array(64*64).keys()].map(i=>({x:i%64,y:i>>6})).filter(moveTo)
       .filter(p=>route(p,state.scene===0?start.player:{x:20,y:19},moveTo).length)
       .sort((a,b)=>distance(a,state.player)-distance(b,state.player))[0]
@@ -360,9 +432,11 @@ async function init(){
   }
   await loadAll(Object.keys(images).filter(p=>p.startsWith('sprites/MMAP/')))
   await sceneImages(state.scene)
+  if(visit) await sceneImages(visit.scene)
   busy=false
   draw()
-  prompt()
+  if(pending) present(pending)
+  else prompt()
   new ResizeObserver(draw).observe(canvas)
   canvas.addEventListener('click',walk)
   action.addEventListener('click',interact)
@@ -372,6 +446,11 @@ async function init(){
   })
   travel.onclick=()=>void guard(go())
   rest.onclick=takeRest
+  update.onclick=()=>void checkUpdate(true)
+  void checkUpdate(false)
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && Date.now()-lastCheck>600_000) void checkUpdate(false)
+  })
   window.onkeydown=e=>{
     if(document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey) return
     const key=e.key.toLowerCase()
