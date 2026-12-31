@@ -15,7 +15,7 @@ export type War={name:string,map:number,exp:number,ours:number[],forced:boolean,
 /** Read-only tables decoded from the original game. */
 export type GameData={
   people:Person[],items:string[],skills:Skill[],wars:War[]
-  scenes:{name:string,slots:Slot[]}[]
+  scenes:{name:string,slots:Slot[],entry:Point,exits:Point[]}[]
   events:Record<number,Instruction[]>
   talk:Record<number,string>
   walkers:Record<number,[number,number]>

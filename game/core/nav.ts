@@ -1,5 +1,5 @@
 import {distance} from './world.ts'
-import type {Point,Slot} from './types'
+import type {Point} from './types'
 
 /** Grid steps project to ↘ ↙ ↖ ↗. */
 export const directions=[[1,0],[0,1],[-1,0],[0,-1]]
@@ -40,8 +40,8 @@ export function route(start:Point,target:Point,free:(p:Point)=>boolean,radius=fr
   return []
 }
 /** A label and the painted object under it share a click target in map pixels. */
-export function targetAt(point:Point,slots:Slot[],project:(p:Point)=>Point){
-  let hit:Slot|undefined
+export function targetAt<T extends Point>(point:Point,slots:T[],project:(p:Point)=>Point){
+  let hit:T|undefined
   let best=Infinity
   for(const slot of slots){
     const base=project(slot)

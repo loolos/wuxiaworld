@@ -13,6 +13,7 @@ export function isFloor(state:State,data:GameData,p:Point,scene=state.scene){
 export function canMove(state:State,data:GameData,p:Point){
   return isFloor(state,data,p) && !slotsOf(state,data).some(s=>s.block===1 && s.x===p.x && s.y===p.y)
 }
+export const isExit=(state:State,data:GameData,p:Point)=>data.scenes[state.scene].exits.some(e=>e.x===p.x&&e.y===p.y)
 export function slotAt(state:State,data:GameData,p:Point,trigger:Trigger):Slot|undefined{
   return slotsOf(state,data).find(s=>s.x===p.x && s.y===p.y && s.triggers[trigger]!==undefined)
 }

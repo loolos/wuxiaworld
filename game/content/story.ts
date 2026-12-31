@@ -56,13 +56,13 @@ export function trips(state:State,data:GameData):Trip[]{
   if(state.chapter<visits.length) return []
   return [{label:state.bag.has(145)?'重游雪山山洞':'探雪山山洞',scene:5,at:{x:17,y:47}}]
 }
-/** Scripts that start on arrival instead of on a step. */
+/** The travel button skips the walk from the gate, so the ambush has to start on arrival. */
 export function arrival(state:State,data:GameData):{event:number,slot:number}|undefined{
   if(state.scene===50 && slotsOf(state,data)[0].triggers.路过===20) return {event:20,slot:0}
 }
 export function hint(state:State,data:GameData):{title:string,text:string}{
   const {bag,scene,chapter,player}=state
-  if(scene===50) return {title:bag.has(133)?'已得刀谱 · 回胡斐居交还':'靠近刀谱（20, 18）',text:''}
+  if(scene===50) return {title:bag.has(133)?'已得刀谱 · 回胡斐居交还':'靠近刀谱（20, 18）',text:bag.has(133)?'从院门（43, 34）离开，或点上方按钮':''}
   if(scene===5){
     if(bag.has(145)) return {title:'已得《雪山飛狐》',text:'密室中还有四只宝箱，取完可回胡斐居'}
     const slots=slotsOf(state,data)
