@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {loadData,imagePaths} from './build/data.mjs'
 import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
 import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
-import {canStand,doorstep,gateAt,isWater,parseWorld,worldRoute} from './core/worldmap.ts'
+import {canStand,cellFrom,doorstep,gateAt,isWater,parseWorld,visibleRows,worldRoute} from './core/worldmap.ts'
 import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
@@ -638,6 +638,54 @@ test('地点规则标准答案表',()=>{
 test('不在大地图上时场景 50 和 5 仍只能回胡斐居',()=>{
   for(const scene of [50,5])
     assert.deepEqual(trips(at(scene,20,19),data).map(t=>t.scene),[0])
+})
+test('cellFrom 标准答案表',()=>{
+  const center={x:84,y:93}
+  const cases=[[[0,0],{x:84,y:93}],[[0,-8],{x:84,y:93}],[[18,-17],{x:84,y:92}],[[18,1],{x:85,y:93}], [[-18,1],{x:84,y:94}], [[-18,-17],{x:83,y:93}], [[0,10],{x:85,y:94}], [[0,-26],{x:83,y:92}], [[-100,120],{x:88,y:103}]]
+  for(const [[dx,dy],expected] of cases) assert.deepEqual(cellFrom(center,dx,dy),expected,`dx=${dx} dy=${dy}`)
+})
+test('visibleRows 格子总数',()=>{
+  const cases=[
+    [{x:84,y:93},{width:275,height:458},1058], [{x:84,y:93},{width:1097,height:571},3188],
+    [{x:60,y:48},{width:275,height:458},1058], [{x:60,y:48},{width:1097,height:571},3188],
+    [{x:10,y:10},{width:275,height:458},859], [{x:10,y:10},{width:1097,height:571},2016],
+    [{x:470,y:470},{width:275,height:458},569], [{x:470,y:470},{width:1097,height:571},1266],
+  ]
+  for(const [center,view,expected] of cases){
+    let count=0,lastV=-Infinity
+    for(const {v,row} of visibleRows(center,view)){
+      assert.ok(v>lastV); lastV=v
+      assert.ok(row.length>0)
+      for(let i=1;i<row.length;i++) assert.ok(row[i].x>row[i-1].x)
+      count+=row.length
+    }
+    assert.equal(count,expected,`中心 ${center.x},${center.y} 尺寸 ${view.width}x${view.height}`)
+  }
+})
+test('visibleRows 不漏画：屏幕内贴图所在格都在其中',()=>{
+  const atlas=JSON.parse(readFileSync(new URL('./content/world/atlas.json',import.meta.url)))
+  const cases=[
+    [{x:84,y:93},{width:275,height:458}], [{x:84,y:93},{width:1097,height:571}],
+    [{x:60,y:48},{width:275,height:458}], [{x:60,y:48},{width:1097,height:571}],
+    [{x:10,y:10},{width:275,height:458}], [{x:10,y:10},{width:1097,height:571}],
+    [{x:470,y:470},{width:275,height:458}], [{x:470,y:470},{width:1097,height:571}],
+  ]
+  for(const [center,view] of cases){
+    const seen=new Set()
+    for(const {row} of visibleRows(center,view)) for(const p of row) seen.add(p.y*480+p.x)
+    for(const plane of [world.earth,world.surface,world.building]){
+      for(let y=0;y<480;y++) for(let x=0;x<480;x++){
+        const tile=plane[y*480+x]
+        if(!tile) continue
+        const [, , w, h, xoff, yoff]=atlas.tiles[tile-1]
+        // Coordinates relative to the canvas centre, which is the player's anchor.
+        const left=18*(x-center.x-(y-center.y))-xoff, right=left+w
+        const top=9*((x-center.x)+(y-center.y))-yoff, bottom=top+h
+        if(left<view.width/2&&right>-view.width/2&&top<view.height/2&&bottom>-view.height/2)
+          assert.ok(seen.has(y*480+x),`中心 ${center.x},${center.y} ${view.width}x${view.height} 漏掉 ${x},${y}`)
+      }
+    }
+  }
 })
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)
