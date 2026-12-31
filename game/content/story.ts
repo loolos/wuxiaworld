@@ -46,6 +46,8 @@ export function replayVisits(state:State,data:GameData,chapter:number){
   }
 }
 
+/** Hu Fei has told his story, so there is somewhere to go. */
+export const talked=(state:State,data:GameData)=>state.team.includes(HU)||slotsOf(state,data,0)[0].triggers.空格!==1
 /** Current target scene. Undefined when there is no target. */
 export function target(state:State,data:GameData):number|undefined{
   if(!state.team.includes(HU)){
@@ -64,8 +66,7 @@ export function trips(state:State,data:GameData):Trip[]{
     // On the main map the scene no longer pins the player to home.
     if(target(state,data)===0) return [home]
   }else if(state.scene!==0) return [home]
-  const talked=slotsOf(state,data,0)[0].triggers.空格!==1
-  if(!state.team.includes(HU)) return talked?[{label:'去阎基居',scene:50,at:{x:20,y:19}}]:[]
+  if(!state.team.includes(HU)) return talked(state,data)?[{label:'去阎基居',scene:50,at:{x:20,y:19}}]:[]
   if(state.chapter<visits.length) return []
   return [{label:state.bag.has(145)?'重游雪山山洞':'探雪山山洞',scene:5,at:{x:17,y:47}}]
 }

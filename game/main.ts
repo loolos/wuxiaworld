@@ -5,16 +5,22 @@ import {arm,Duel,type Fighter} from './core/battle'
 import {directions,destination,route,targetAt} from './core/nav'
 import {pack,resumeKey,unpack,type Trail} from './core/resume'
 import {clearSave,loadSave,saveKey,serialize} from './core/save'
-import {checkpoint,person,slotsOf,type State} from './core/state'
+import {checkpoint,person,slotsOf,visit as markVisited,type State} from './core/state'
 import type {Point,Slot} from './core/types'
 import {run,rest as restTeam,type Command,type Script,type Context} from './core/vm'
 import {canMove,distance,isExit,nearby,slotAt} from './core/world'
-import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,trips,useText,visits,type Trip,type Visit} from './content/story'
+import {canStand,doorstep} from './core/worldmap'
+import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,talked,target,trips,useText,visits,type Visit} from './content/story'
 import {views} from './content/scenes'
+import {bearing,goHome,shelter,stepIn,stepOut,travelTo} from './content/journey'
+import {enter} from './content/places'
 import {facePath,loadAll,scenePath,url,warPath} from './ui/assets'
 import {choose,fight,fightImages} from './ui/duel'
 import {draw as drawScene,projector} from './ui/render'
 import {hasUpdate} from './ui/update'
+import {loadWorld,type WorldAssets} from './ui/worldassets'
+import {worldMode} from './ui/worldmode'
+import {drawWorld} from './ui/worldview'
 
 const $=<T extends HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 const canvas=$<HTMLCanvasElement>('canvas')
@@ -42,20 +48,30 @@ let busy=true
 let step=0
 let goal:Point|undefined
 let walkTimer:number,idleTimer:number
+/** Present once the main map has been needed. */
+let world:WorldAssets|undefined
+const roam=worldMode({canvas,data,state:()=>state,assets:()=>world,blocked:()=>!!script||busy,
+  onStep:draw,
+  onStop:note=>{draw();prompt();if(note) output.textContent=note},
+  onGate:scene=>void guard(enterGate(scene))})
 
 const moveTo=(p:Point)=>canMove(state,data,p)
 const fighter=(id:number)=>arm(person(state,data,id),data.skills)
 function draw(){
-  drawScene(canvas,{state,data,step,goal,visit})
-  const name=data.scenes[visit?.scene??state.scene].name
+  const outside=visit?undefined:state.world
+  if(outside&&world) drawWorld(canvas,{state,data,assets:world,step:roam.step,goal:roam.goal,target:target(state,data)})
+  else drawScene(canvas,{state,data,step,goal,visit})
+  const name=outside?'江湖':data.scenes[visit?.scene??state.scene].name
   $('#place').textContent=name
-  $('#pos').textContent=visit?visit.label:state.player.x+' · '+state.player.y
+  $('#pos').textContent=visit?visit.label:(outside??state.player).x+' · '+(outside??state.player).y
   canvas.setAttribute('aria-label',name+'地图')
   $('#bag').textContent=(state.team.length?'同行 · '+state.team.map(id=>person(state,data,id).name).join('、')+'　':'')+
     [...state.bag].map(([i,n])=>data.items[i]+' × '+n).join('　')
 }
+/** Set once the page is about to reload. Hiding the page saves, which would undo a restart. */
+let closing=false
 function save(){
-  if(script) return
+  if(script||closing) return
   try{localStorage.setItem(saveKey,serialize(state,data))}
   catch{rest.title='本地存储不可用，进度仅在此页面保留'}
 }
@@ -88,7 +104,8 @@ function prompt(){
   travel.hidden=!trip&&!next
   travel.textContent=trip?.label??next?.label??''
   travel.disabled=!trip&&!ready(state.chapter,state.bag)
-  rest.textContent=state.scene===0&&[3,4].includes(slotsOf(state,data)[0].triggers.空格??0)?'再访':'歇息'
+  rest.textContent=!state.world&&state.scene===0&&[3,4].includes(slotsOf(state,data)[0].triggers.空格??0)?'再访':'歇息'
+  if(state.world){compass(state.world);return}
   const target=nearby(state,data)
   if(!target){const {title,text}=hint(state,data);show(title,text);return}
   const item=usable(target)
@@ -96,7 +113,15 @@ function prompt(){
   show(item!==undefined?useText[item]??'使用'+data.items[item]:
     target.slot===0&&state.scene===0?'与胡斐交谈':isPickup(target)?'取'+(label??'物品'):'查看'+(label??'此处'))
 }
+/** On the main map the prompt points at the current goal. */
+function compass(here:Point){
+  const scene=target(state,data)
+  if(scene===undefined){show('江湖漫游','十四天书已得其二');return}
+  const [gate]=data.scenes[scene].gates
+  show('前往'+data.scenes[scene].name+'　'+bearing(here,gate),'约 '+distance(here,gate)+' 步，也可点顶部按钮直达')
+}
 function stopWalking(){
+  roam.halt()
   clearTimeout(walkTimer)
   goal=undefined
 }
@@ -115,11 +140,12 @@ function move(index:number){
   clearTimeout(idleTimer)
   idleTimer=window.setTimeout(()=>{step=0;draw()},130)
   if(entered) begin(entered.triggers.路过!,entered.slot)
-  else if(moved && isExit(state,data,p)){stopWalking();leave()}
+  else if(moved && isExit(state,data,p)){stopWalking();void guard(leave())}
   else {draw();prompt()}
 }
 function walk(e:MouseEvent){
   if(script||busy) return
+  if(state.world){roam.tap(e);return}
   stopWalking()
   const rect=canvas.getBoundingClientRect()
   const dx=(e.clientX-rect.left)*canvas.width/rect.width-Math.floor(canvas.width/2)
@@ -195,6 +221,7 @@ function interact(){
   if(busy) return
   if(goal){stopWalking();draw()}
   if(script){resume();return}
+  if(state.world) return
   const target=nearby(state,data)
   if(!target){
     if(state.scene===0&&state.team.length&&state.chapter<visits.length) void guard(beginVisit())
@@ -213,7 +240,7 @@ function resume(answer?:boolean){
   if(result.done){
     script=undefined
     trail=undefined
-    if(visit && (visits[state.chapter].event!==33||won)) finishVisit(state,data)
+    if(visit && (visits[state.chapter].event!==33||won)) {markVisited(state,visit.scene);finishVisit(state,data)}
     visit=undefined
     draw()
     prompt()
@@ -254,8 +281,7 @@ async function retreat(){
   trail=undefined
   visit=undefined
   await loading(sceneImages(start.scene))
-  state.scene=start.scene
-  state.player={...start.player}
+  goHome(state)
   restTeam(state,data)
   draw()
   prompt()
@@ -325,55 +351,57 @@ function guard(job:Promise<unknown>){
     show('载入失败，请刷新重试','进度保留在上次存档')
   })
 }
-/** Walking out of a scene. The list can come from a world map later. */
-function leave(){
-  const dialog=$<HTMLDialogElement>('#leave')
-  const here=data.scenes[state.scene]
-  const places=trips(state,data).map(t=>({label:data.scenes[t.scene].name,act:()=>go(t,true)}))
-  if(!places.length && state.team.length && ready(state.chapter,state.bag)){
-    const next=visits[state.chapter]
-    places.push({label:data.scenes[next.scene].name+' · '+next.label,act:beginVisit})
-  }
-  draw()
-  if(!places.length){
+/** Walking out of a scene leads to the main map. */
+async function leave(){
+  if(!talked(state,data)){
     // Step back so that the next attempt starts from inside again.
-    state.player={...here.entry}
+    state.player={...data.scenes[state.scene].entry}
     draw()
     prompt()
     output.textContent='前路未明，先与胡斐谈谈。'
     return
   }
-  let chosen:(()=>Promise<void>)|undefined
-  busy=true
-  dialog.querySelector('p')!.textContent='离开'+here.name+'，前往何处？'
-  const list=dialog.querySelector('div')!
-  list.replaceChildren()
-  const add=(label:string,act?:()=>Promise<void>)=>{
-    const el=document.createElement('button')
-    el.textContent=label
-    el.onclick=()=>{chosen=act;dialog.close()}
-    list.append(el)
+  try{world=await loading(loadWorld())}
+  catch(e){
+    console.warn(e)
+    state.player={...data.scenes[state.scene].entry}
+    draw()
+    prompt()
+    notify('大地图下载失败，可重试，或用顶部按钮直达')
+    return
   }
-  for(const place of places) add(place.label,place.act)
-  add('留在此地')
-  // Also runs for the Escape key and the back gesture, which mean "stay".
-  dialog.onclose=()=>{
-    busy=false
-    state.player={...here.entry}
-    if(chosen) void guard(chosen())
-    else {draw();prompt()}
-  }
-  dialog.showModal()
+  stepOut(state,data,world.map)
+  draw()
+  prompt()
 }
-async function go(trip:Trip|undefined=trips(state,data)[0],onFoot=false){
+/** The player walked into a gate on the main map. */
+async function enterGate(scene:number){
+  const entry=enter(state,data,scene)
+  if(entry.kind==='closed'){
+    show(data.scenes[scene].name,entry.text)
+    return
+  }
+  try{await loading(sceneImages(scene))}
+  catch(e){
+    console.warn(e)
+    prompt()
+    notify('场景下载失败，请确认网络后重试')
+    return
+  }
+  if(entry.kind==='visit'){await beginVisit();return}
+  stepIn(state,data,scene)
+  draw()
+  prompt()
+}
+async function go(){
   if(script||busy) return
   stopWalking()
+  const [trip]=trips(state,data)
   if(!trip){await beginVisit();return}
   await loading(sceneImages(trip.scene))
-  state.scene=trip.scene
-  state.player={...(onFoot?data.scenes[trip.scene].entry:trip.at)}
+  travelTo(state,trip)
   draw()
-  const event=onFoot?undefined:arrival(state,data)
+  const event=arrival(state,data)
   if(event) begin(event.event,event.slot)
   else prompt()
 }
@@ -452,6 +480,7 @@ function takeResume(){
 }
 function restart(){
   if(!confirm('清除当前进度并重新开始？')) return
+  closing=true
   try{clearSave(localStorage);localStorage.removeItem(resumeKey)}catch{}
   location.reload()
 }
@@ -466,7 +495,17 @@ async function init(){
   let pending:Command|undefined
   try{pending=takeResume()}catch(e){console.error(e)}
   // Never leave the player inside a wall that an older version did not have.
-  if(!script && !moveTo(state.player)){
+  if(state.world){
+    try{
+      world=await loadWorld()
+      if(!canStand(world.map,state.world)) state.world=doorstep(world.map,data,state.scene)
+    }catch(e){
+      console.warn(e)
+      shelter(state,data)
+      notify('大地图下载失败，先回到'+data.scenes[state.scene].name)
+    }
+  }
+  if(!script && !state.world && !moveTo(state.player)){
     const p=[...Array(64*64).keys()].map(i=>({x:i%64,y:i>>6})).filter(moveTo)
       .filter(p=>route(p,state.scene===0?start.player:{x:20,y:19},moveTo).length)
       .sort((a,b)=>distance(a,state.player)-distance(b,state.player))[0]
@@ -484,21 +523,48 @@ async function init(){
   action.addEventListener('click',interact)
   $('#restart').addEventListener('click',restart)
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(button=>{
-    button.onclick=()=>{stopWalking();move(keys.indexOf(button.dataset.key!))}
+    const index=keys.indexOf(button.dataset.key!)
+    // Outside, a button keeps walking while it is held. The click that follows is then spent.
+    let spent=false
+    button.onpointerdown=()=>{
+      spent=!!state.world
+      if(spent) roam.hold(index)
+    }
+    button.onpointerup=button.onpointercancel=button.onpointerleave=()=>{if(spent) roam.release()}
+    button.oncontextmenu=e=>e.preventDefault()
+    button.onclick=()=>{
+      if(spent){spent=false;return}
+      stopWalking()
+      if(!state.world) move(index)
+    }
   })
   travel.onclick=()=>void guard(go())
   rest.onclick=takeRest
   update.onclick=()=>void checkUpdate(true)
   void checkUpdate(false)
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden && Date.now()-lastCheck>600_000) void checkUpdate(false)
+    if(document.hidden){if(state.world){roam.halt();save()}}
+    else if(Date.now()-lastCheck>600_000) void checkUpdate(false)
   })
+  let held=-1
+  window.onkeyup=e=>{
+    const key=e.key.toLowerCase()
+    if(held>=0 && Math.max(keys.indexOf(key),arrows.indexOf(key))===held){held=-1;roam.release()}
+  }
+  window.onblur=()=>{held=-1;roam.release()}
   window.onkeydown=e=>{
     if(document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey) return
     const key=e.key.toLowerCase()
     const index=Math.max(keys.indexOf(key),arrows.indexOf(key))
     if(key==='r') restart()
-    if(index>=0){e.preventDefault();stopWalking();move(index)}
+    if(index>=0){
+      e.preventDefault()
+      if(state.world){
+        // The browser's own key repeat is uneven, so one press starts a steady walk.
+        if(!e.repeat){held=index;roam.hold(index)}
+        // A key held through a gate must not carry on inside.
+      }else if(held!==index){stopWalking();move(index)}
+    }
     if(key===' '){e.preventDefault();if(!e.repeat) interact()}
   }
 }
