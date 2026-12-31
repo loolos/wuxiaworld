@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {walkFrame,directions,destination,route,canMove,run} from './engine.ts'
+import {chestAt,walkFrame,directions,destination,route,canMove,run} from './engine.ts'
 import config from './vite.config.mjs'
 const {scene,events,talk}=JSON.parse(config.define.GAME)
 test('胡斐阻挡与边界',()=>{
@@ -201,4 +201,25 @@ test('四个等距方向使用对应的站立帧和六张行走帧',()=>{
       assert.ok(data.frames[frame])
     }
   }
+})
+
+test('点击箱体或标签锁定同一木箱，已相邻时无需再走',()=>{
+  const project=({x,y})=>({x:18*(x-y),y:9*(x+y)})
+  for(const slots of [scene.slots,data.yan]){
+    for(const chest of slots.filter(s=>s.slot>=2&&s.slot<=4)){
+      const {x,y}=project(chest)
+      for(const dy of [0,12,26,33]){
+        assert.equal(chestAt({x,y:y-dy},slots,project),chest)
+      }
+      const start={x:chest.x+1,y:chest.y}
+      assert.deepEqual(route(start,chest,slots,1),[])
+      const p={x:24,y:20}
+      for(const d of route(p,chest,slots,1)){
+        p.x+=directions[d][0]
+        p.y+=directions[d][1]
+      }
+      assert.equal(Math.abs(p.x-chest.x)+Math.abs(p.y-chest.y),1)
+    }
+  }
+  assert.equal(chestAt(project(scene.slots[0]),scene.slots,project),undefined)
 })

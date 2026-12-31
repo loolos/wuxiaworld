@@ -77,11 +77,10 @@ const standingFrames=[2508,2522,2515,2501]
 export function walkFrame(direction:number,step:number){
   return standingFrames[direction]+step
 }
-export function route(start:Point,target:Point,slots:Slot[]){
+export function route(start:Point,target:Point,slots:Slot[],radius=canMove(target,slots)?0:1){
   const queue=[start]
   const seen=new Set([start.x*64+start.y])
   const parent=new Map<Point,[Point,number]>()
-  const radius=canMove(target,slots)?0:1
   for(const p of queue){
     if(distance(p,target)<=radius){
       const path:number[]=[]
@@ -103,4 +102,19 @@ export function route(start:Point,target:Point,slots:Slot[]){
     })
   }
   return []
+}
+
+// The label and the painted container share a click target in map pixels.
+export function chestAt(point:Point,slots:Slot[],project:(p:Point)=>Point){
+  let hit:Slot|undefined
+  let best=Infinity
+  for(const slot of slots){
+    if(slot.slot<2 || slot.slot>4 || slot.x<0) continue
+    const base=project(slot)
+    const dx=Math.abs(point.x-base.x),dy=base.y-point.y
+    if(dx>20 || dy< -4 || dy>38) continue
+    const score=dx*dx+(dy-20)**2
+    if(score<best){best=score;hit=slot}
+  }
+  return hit
 }
