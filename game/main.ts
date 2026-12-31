@@ -8,8 +8,8 @@ import {clearSave,loadSave,saveKey,serialize} from './core/save'
 import {checkpoint,person,slotsOf,type State} from './core/state'
 import type {Point,Slot} from './core/types'
 import {run,rest as restTeam,type Command,type Script,type Context} from './core/vm'
-import {canMove,distance,nearby,slotAt} from './core/world'
-import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,trips,useText,visits,type Visit} from './content/story'
+import {canMove,distance,isExit,nearby,slotAt} from './core/world'
+import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,trips,useText,visits,type Trip,type Visit} from './content/story'
 import {views} from './content/scenes'
 import {facePath,loadAll,scenePath,url,warPath} from './ui/assets'
 import {choose,fight,fightImages} from './ui/duel'
@@ -106,7 +106,8 @@ function move(index:number){
   const [dx,dy]=directions[index]
   const p={x:state.player.x+dx,y:state.player.y+dy}
   let entered:Slot|undefined
-  if(moveTo(p)){
+  const moved=moveTo(p)
+  if(moved){
     state.player=p
     step=step%6+1
     entered=slotAt(state,data,p,'路过')
@@ -114,6 +115,7 @@ function move(index:number){
   clearTimeout(idleTimer)
   idleTimer=window.setTimeout(()=>{step=0;draw()},130)
   if(entered) begin(entered.triggers.路过!,entered.slot)
+  else if(moved && isExit(state,data,p)){stopWalking();leave()}
   else {draw();prompt()}
 }
 function walk(e:MouseEvent){
@@ -131,7 +133,8 @@ function walk(e:MouseEvent){
     output.textContent='这里已经取过了'
     return
   }
-  goal=target??destination(state.player,dx,dy)
+  const exit=target?undefined:targetAt({x:center.x+dx,y:center.y+dy},data.scenes[state.scene].exits,project)
+  goal=target??exit??destination(state.player,dx,dy)
   const path=route(state.player,goal,moveTo,target?1:undefined)
   if(!path.length && distance(state.player,goal)>1){
     goal=undefined
@@ -144,7 +147,7 @@ function walk(e:MouseEvent){
     if(!path.length) goal=undefined
     if(index!==undefined) move(index)
     else draw()
-    if(script) return
+    if(script||busy) return
     if(goal) walkTimer=window.setTimeout(advance,110)
     else if(target && distance(state.player,target)<=1 && isPickup(target)) pickUp(target)
   }
@@ -322,16 +325,55 @@ function guard(job:Promise<unknown>){
     show('载入失败，请刷新重试','进度保留在上次存档')
   })
 }
-async function go(){
+/** Walking out of a scene. The list can come from a world map later. */
+function leave(){
+  const dialog=$<HTMLDialogElement>('#leave')
+  const here=data.scenes[state.scene]
+  const places=trips(state,data).map(t=>({label:data.scenes[t.scene].name,act:()=>go(t,true)}))
+  if(!places.length && state.team.length && ready(state.chapter,state.bag)){
+    const next=visits[state.chapter]
+    places.push({label:data.scenes[next.scene].name+' · '+next.label,act:beginVisit})
+  }
+  draw()
+  if(!places.length){
+    // Step back so that the next attempt starts from inside again.
+    state.player={...here.entry}
+    draw()
+    prompt()
+    output.textContent='前路未明，先与胡斐谈谈。'
+    return
+  }
+  let chosen:(()=>Promise<void>)|undefined
+  busy=true
+  dialog.querySelector('p')!.textContent='离开'+here.name+'，前往何处？'
+  const list=dialog.querySelector('div')!
+  list.replaceChildren()
+  const add=(label:string,act?:()=>Promise<void>)=>{
+    const el=document.createElement('button')
+    el.textContent=label
+    el.onclick=()=>{chosen=act;dialog.close()}
+    list.append(el)
+  }
+  for(const place of places) add(place.label,place.act)
+  add('留在此地')
+  // Also runs for the Escape key and the back gesture, which mean "stay".
+  dialog.onclose=()=>{
+    busy=false
+    state.player={...here.entry}
+    if(chosen) void guard(chosen())
+    else {draw();prompt()}
+  }
+  dialog.showModal()
+}
+async function go(trip:Trip|undefined=trips(state,data)[0],onFoot=false){
   if(script||busy) return
   stopWalking()
-  const [trip]=trips(state,data)
   if(!trip){await beginVisit();return}
   await loading(sceneImages(trip.scene))
   state.scene=trip.scene
-  state.player={...trip.at}
+  state.player={...(onFoot?data.scenes[trip.scene].entry:trip.at)}
   draw()
-  const event=arrival(state,data)
+  const event=onFoot?undefined:arrival(state,data)
   if(event) begin(event.event,event.slot)
   else prompt()
 }

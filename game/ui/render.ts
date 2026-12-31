@@ -39,10 +39,25 @@ export function draw(canvas:HTMLCanvasElement,{state,data,step,goal,visit}:Frame
     ctx.strokeStyle='#88421a'
     ctx.stroke()
   }
+  for(const exit of data.scenes[scene].exits){
+    const {x,y}=project(exit)
+    ctx.beginPath()
+    ctx.moveTo(x-17,y-8)
+    ctx.lineTo(x,y-16)
+    ctx.lineTo(x+17,y-8)
+    ctx.lineTo(x,y)
+    ctx.closePath()
+    ctx.fillStyle='#5fd0c355'
+    ctx.fill()
+    ctx.strokeStyle='#5fd0c3'
+    ctx.stroke()
+  }
   const labels=Object.entries(views[scene].labels).flatMap(([id,text])=>{
     const slot=slots[+id]
     return slot.x<0?[]:[{x:slot.x,y:slot.y,tall:+id===0&&scene===0,text:text[slot.triggers.空格===undefined&&slot.triggers.物品===undefined?1:0]}]
   })
+  const gate=data.scenes[scene].exits
+  if(gate.length) labels.push({...gate[gate.length>>1],tall:false,text:'出口'})
   const drawPlayer=()=>{
     const {x,y}=project(state.player)
     const id=walkFrame(state.direction,step)

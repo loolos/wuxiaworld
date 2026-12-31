@@ -18,9 +18,16 @@ function person(p){
   out.anim=seq(5).map(i=>p['anim_frames_'+i])
   return out
 }
+/** Where people arrive on foot and the cells that lead outside. */
+function door(s){
+  if(!s) return {entry:{x:-1,y:-1},exits:[]}
+  const cells=new Map(seq(3).map(i=>[s['out_x'+i]+','+s['out_y'+i],{x:s['out_x'+i],y:s['out_y'+i]}]))
+  return {entry:{x:s.in_x,y:s.in_y},exits:[...cells.values()].filter(p=>p.x>0&&p.y>0)}
+}
 export function loadData(){
   const report=json('sprites/report.json')
   const walk={}
+  const doors=json('data/scene.json')
   for(const file of readdirSync(new URL('../content/walk/',import.meta.url)))
     if(file.endsWith('.txt')) walk[+file.slice(0,3)]=readFileSync(new URL('../content/walk/'+file,import.meta.url),'utf8').trim().split('\n')
   return {
@@ -31,7 +38,7 @@ export function loadData(){
       ours:seq(6).map(i=>Math.max(w['manual_'+i],w['auto_'+i])).filter(id=>id>=0),
       forced:w.auto_1>=0,
       enemies:seq(20).map(i=>w['enemy_'+i]).filter(id=>id>=0)})),
-    scenes:json('flow/scenes.json').map(s=>({name:s.name,slots:s.slots.map(({slot,x,y,block,triggers,anim})=>({slot,x,y,block,triggers,anim}))})),
+    scenes:json('flow/scenes.json').map(s=>({name:s.name,...door(doors[s.scene]),slots:s.slots.map(({slot,x,y,block,triggers,anim})=>({slot,x,y,block,triggers,anim}))})),
     events:Object.fromEntries(read('kdef/events.jsonl').trim().split('\n').map(line=>{
       const {event,instructions}=JSON.parse(line)
       return [event,instructions.map(({op,args})=>[op,...args])]

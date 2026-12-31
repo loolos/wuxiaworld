@@ -8,7 +8,7 @@ import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
-import {canMove,isFloor,nearby,slotAt} from './core/world.ts'
+import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
 import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,trips,visits} from './content/story.ts'
 
 const data=loadData()
@@ -270,6 +270,25 @@ test('可玩场景中的每个触发点都走得到',()=>{
   }
 })
 
+test('入口与出口走得通，步行进屋必经阎基伏击',()=>{
+  for(const [scene,inside] of [[0,{x:24,y:20}],[50,{x:20,y:19}],[5,{x:21,y:37}]]){
+    const {entry,exits}=data.scenes[scene]
+    const state=Object.assign(newGame(),{scene,player:{...entry}})
+    assert.ok(canMove(state,data,entry),'入口 '+scene)
+    assert.ok(!isExit(state,data,entry))
+    assert.ok(exits.length)
+    for(const exit of exits){
+      assert.ok(reach(state,exit).ok,'出口 '+scene)
+      assert.ok(isExit(state,data,exit))
+    }
+    const walked=reach(state,inside)
+    assert.ok(walked.ok)
+    if(scene!==50) continue
+    assert.ok(walked.seen.includes(0))
+    const detour=route(entry,inside,p=>canMove(state,data,p)&&!(p.x===23&&p.y===21))
+    assert.deepEqual(detour,[])
+  }
+})
 test('每个场景补齐 200 个事件槽',()=>{
   const state=newGame()
   for(let scene=0;scene<100;scene++){
