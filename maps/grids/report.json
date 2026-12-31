@@ -1,0 +1,42 @@
+{
+ "grids": {
+  "earth": {
+   "file": "EARTH.002",
+   "nonzero": 226318,
+   "min": 0,
+   "max": 1022,
+   "unique": 461
+  },
+  "surface": {
+   "file": "SURFACE.002",
+   "nonzero": 10884,
+   "min": 0,
+   "max": 1818,
+   "unique": 181
+  },
+  "building": {
+   "file": "BUILDING.002",
+   "nonzero": 8185,
+   "min": 0,
+   "max": 5000,
+   "unique": 319
+  },
+  "buildx": {
+   "file": "BUILDX.002",
+   "nonzero": 16096,
+   "min": 0,
+   "max": 468,
+   "unique": 459
+  },
+  "buildy": {
+   "file": "BUILDY.002",
+   "nonzero": 16097,
+   "min": 0,
+   "max": 460,
+   "unique": 460
+  }
+ },
+ "walkable_cells": 214303,
+ "blocked_cells": 16097,
+ "boat_cells": 79264
+}
