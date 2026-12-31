@@ -1,6 +1,6 @@
 # 江湖行
 
-代码结构与如何接入新场景见[架构设计](../架构设计.md)。
+代码结构与如何接入新场景见[架构设计](../docs/架构设计.md)。
 
 在本目录使用 Node.js 22.18+ 或 24，运行 `npm ci` 后执行 `npm run dev`。用 `npm test` 测试，`npm run build` 构建，`npm run preview` 在本地预览。本地和 [GitHub Pages](https://loolos.github.io/wuxiaworld/) 共用仓库根目录中的原版素材与事件，统一发布 `game/dist`。
 
