@@ -17,10 +17,20 @@ export type State={
   /** Layer edits made by scripts: scene -> "layer,x,y" -> tile. */
   tiles:Record<number,Record<string,number>>
   opened:number[]
+  /** 在大地图上时为当前坐标，在场景里时为 undefined。 */
+  world?:Point
+  /** 走出当前场景后回到的大地图坐标。没有时用门前格。 */
+  door?:Point
+  /** 去过的场景，用于传送。 */
+  visited:number[]
 }
 export const SLOTS=200
 export function newState(start:{scene:number,player:Point}):State{
-  return {version:2,scene:start.scene,player:{...start.player},direction:3,chapter:0,team:[],bag:new Map(),people:{},slots:{},tiles:{},opened:[]}
+  return {version:2,scene:start.scene,player:{...start.player},direction:3,chapter:0,team:[],bag:new Map(),people:{},slots:{},tiles:{},opened:[],visited:[start.scene]}
+}
+/** Record a scene as visited, without duplicates. */
+export function visit(state:State,scene:number){
+  if(!state.visited.includes(scene)) state.visited.push(scene)
 }
 export function person(state:State,data:GameData,id:number):Person{
   return state.people[id]??=structuredClone(data.people[id])

@@ -1,5 +1,5 @@
-import {initialSlots,join,newState,person,type State} from './state.ts'
-import type {GameData,Person,Slot} from './types'
+import {initialSlots,join,newState,person,visit,type State} from './state.ts'
+import type {GameData,Person,Point,Slot} from './types'
 
 export const saveKey='wuxiaworld.save.v2'
 export const legacyKey='wuxiaworld.hufei.v1'
@@ -22,12 +22,20 @@ function mergeSlots(data:GameData,scene:number,changed:Slot[]){
   for(const {slot,x,y,block,triggers,anim} of changed) if(list[slot]) list[slot]={slot,x,y,block,triggers,anim}
   return list
 }
+/** Main-map coordinates live in 10–470; anything else is dropped, not fatal. */
+const validWorldPoint=(p:unknown):p is Point=>
+  !!p&&Number.isInteger((p as Point).x)&&Number.isInteger((p as Point).y)&&
+  (p as Point).x>=10&&(p as Point).x<=470&&(p as Point).y>=10&&(p as Point).y<=470
 export function deserialize(text:string,data:GameData):State|undefined{
   const raw=JSON.parse(text)
   if(raw?.version!==2||!data.scenes[raw.scene]||!Number.isInteger(raw.player?.x)||!Number.isInteger(raw.player?.y)) return
   const slots:State['slots']={}
   for(const [scene,changed] of Object.entries(raw.slots)) slots[+scene]=mergeSlots(data,+scene,changed as Slot[])
-  return {...raw,bag:new Map(raw.bag),slots}
+  // Old saves predate the world fields: rebuild visited, drop bad coordinates.
+  const visited=Array.isArray(raw.visited)?raw.visited:(()=>{const v:number[]=[];for(const s of [0,raw.scene,...(raw.team?.includes(1)?[50]:[])]) if(!v.includes(s)) v.push(s);return v})()
+  return {...raw,bag:new Map(raw.bag),slots,visited,
+    world:validWorldPoint(raw.world)?raw.world:undefined,
+    door:validWorldPoint(raw.door)?raw.door:undefined}
 }
 
 type Legacy={
@@ -60,6 +68,9 @@ export function migrate(text:string,data:GameData,replay:(state:State,data:GameD
   hero.morality=Math.max(0,Math.min(100,data.people[0].morality+(old.moralityChange??0)))
   state.scene=old.away?50:0
   state.player={...old.player}
+  visit(state,0)
+  visit(state,state.scene)
+  if(state.team.includes(1)) visit(state,50)
   return state
 }
 export function loadSave(store:Store,data:GameData,replay:(state:State,data:GameData,chapter:number)=>void){

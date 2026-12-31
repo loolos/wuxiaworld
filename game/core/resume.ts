@@ -26,6 +26,9 @@ export function unpack(text:string,data:GameData,open:(state:State,trail:Trail)=
   }
   if(JSON.stringify(result!.value)!==JSON.stringify(command)) return
   // The script keeps its reference to this object. Battles changed more than answers can replay.
+  // JSON.stringify omits undefined, so clear these first or the old values survive the merge.
+  state.world=undefined
+  state.door=undefined
   Object.assign(state,current)
   return {state,script,trail,undo,won,command}
 }

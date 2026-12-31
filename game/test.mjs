@@ -8,7 +8,7 @@ import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
 import {canStand,doorstep,gateAt,isWater,parseWorld,worldRoute} from './core/worldmap.ts'
 import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
-import {checkpoint,join,person,slotsOf,SLOTS} from './core/state.ts'
+import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
 import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
 import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,trips,visits} from './content/story.ts'
@@ -425,6 +425,68 @@ test('存档只写改动，读回后一致',()=>{
   assert.deepEqual(slotsOf(back,data,24),slotsOf(state,data,24))
   assert.deepEqual(back.bag,state.bag)
   assert.equal(deserialize('{"version":1}',data),undefined)
+})
+test('大地图字段存取往返一致',()=>{
+  const state=withHu()
+  state.world={x:85,y:93}
+  state.door={x:84,y:93}
+  visit(state,5)
+  visit(state,5)
+  visit(state,24)
+  const text=serialize(state,data)
+  const back=deserialize(text,data)
+  assert.deepEqual(back.world,{x:85,y:93})
+  assert.deepEqual(back.door,{x:84,y:93})
+  assert.deepEqual(back.visited,[0,5,24])
+  assert.equal(serialize(back,data),text)
+})
+test('缺大地图字段的 v2 存档补全 visited',()=>{
+  for(const [make,expected] of [
+    [()=>newGame(),[0]],
+    [()=>withHu(),[0,50]],
+  ]){
+    const raw=JSON.parse(serialize(make(),data))
+    delete raw.world
+    delete raw.door
+    delete raw.visited
+    const back=deserialize(JSON.stringify(raw),data)
+    assert.deepEqual(back.visited,expected)
+    assert.equal(back.world,undefined)
+    assert.equal(back.door,undefined)
+  }
+})
+test('world 超出范围时存档仍可读且 world 为空',()=>{
+  const raw=JSON.parse(serialize(newGame(),data))
+  raw.world={x:9999,y:1}
+  raw.door={x:85.5,y:93}
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.ok(back)
+  assert.equal(back.world,undefined)
+  assert.equal(back.door,undefined)
+})
+test('旧版 v1 迁移后 visited 含 0 和 50',()=>{
+  const old={player:{x:30,y:28},slots:structuredClone(data.scenes[0].slots),team:[1],hero:{...data.people[0]},bag:[]}
+  const store=memory({[legacyKey]:JSON.stringify(old)})
+  const state=loadSave(store,data,replayVisits)
+  assert.ok(state.visited.includes(0))
+  assert.ok(state.visited.includes(50))
+})
+test('续接恢复时 world 与 door 被清掉',()=>{
+  const state=at(50,20,19)
+  state.world={x:396,y:374}
+  state.door={x:395,y:374}
+  const trail={event:20,slot:0,before:serialize(state,data),answers:[]}
+  const open=(s,t)=>event(s,t.event,t.slot)
+  const script=open(state,trail)
+  trail.answers.push(null)
+  const result=script.next()
+  assert.ok(!result.done)
+  state.world=undefined
+  state.door=undefined
+  const back=unpack(pack(trail,state,data,result.value,true),data,open)
+  assert.ok(back)
+  assert.equal(back.state.world,undefined)
+  assert.equal(back.state.door,undefined)
 })
 test('旧版存档迁移后可继续',()=>{
   const slots=structuredClone(data.scenes[0].slots)
