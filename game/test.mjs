@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {loadData,imagePaths} from './build/data.mjs'
 import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
 import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
+import {canStand,doorstep,gateAt,isWater,parseWorld,worldRoute} from './core/worldmap.ts'
 import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS} from './core/state.ts'
@@ -90,6 +92,57 @@ test('四个等距方向使用对应的站立帧和六张行走帧',()=>{
       assert.ok(data.walkers[first+step])
     }
   }
+})
+// Buffer may share a pooled ArrayBuffer; hand parseWorld an independent copy.
+const compressed=readFileSync(new URL('./content/world/map.dat',import.meta.url))
+const decompressed=gunzipSync(compressed)
+const world=parseWorld(decompressed.buffer.slice(decompressed.byteOffset,decompressed.byteOffset+decompressed.byteLength))
+test('大地图阻挡与水格数量',()=>{
+  let blocked=0,water=0
+  for(const flag of world.flags){ if(flag&1) blocked++; if(flag&2) water++ }
+  assert.equal(blocked,16097)
+  assert.equal(water,79264)
+})
+test('parseWorld 拒绝错误长度',()=>{
+  assert.throws(()=>parseWorld(new ArrayBuffer(100)))
+})
+test('gateAt 查入口且缓存',()=>{
+  assert.equal(gateAt(data,{x:85,y:93}),0)
+  assert.equal(gateAt(data,{x:86,y:93}),0)
+  assert.equal(gateAt(data,{x:84,y:93}),undefined)
+  assert.equal(data.scenes.filter(s=>s.gates.length>0).length,79)
+})
+test('门前格与设计文档一致',()=>{
+  assert.deepEqual(doorstep(world,data,0),{x:84,y:93})
+  assert.deepEqual(doorstep(world,data,5),{x:64,y:52})
+  assert.deepEqual(doorstep(world,data,24),{x:223,y:187})
+  assert.deepEqual(doorstep(world,data,49),{x:323,y:318})
+  assert.deepEqual(doorstep(world,data,50),{x:396,y:374})
+  for(const id of [4,13,14,82,83]) assert.equal(doorstep(world,data,id),undefined)
+  assert.equal(data.scenes.filter((_,id)=>doorstep(world,data,id)!==undefined).length,79)
+})
+test('worldRoute 最后一步踏上入口且不经过其他入口',()=>{
+  const path=worldRoute(world,data,{x:84,y:93},{x:64,y:51})
+  assert.ok(path.length>0&&path.length<=80)
+  let at={x:84,y:93}
+  for(const step of path) at={x:at.x+directions[step][0],y:at.y+directions[step][1]}
+  assert.deepEqual(at,{x:64,y:51})
+  let p={x:84,y:93}
+  for(const step of path.slice(0,-1)){
+    p={x:p.x+directions[step][0],y:p.y+directions[step][1]}
+    assert.equal(gateAt(data,p),undefined)
+  }
+})
+test('route 在大坐标上不冲突',()=>{
+  assert.equal(route({x:100,y:100},{x:101,y:164},()=>true).length,65)
+})
+test('水可站、入口格不可站',()=>{
+  let waterCell
+  for(let i=0;i<world.flags.length&&!waterCell;i++) if(world.flags[i]&2) waterCell={x:i%480,y:Math.floor(i/480)}
+  assert.ok(waterCell)
+  assert.equal(isWater(world,waterCell),true)
+  assert.equal(canStand(world,waterCell),waterCell.x>=10&&waterCell.x<=470&&waterCell.y>=10&&waterCell.y<=470)
+  assert.equal(canStand(world,{x:85,y:93}),false)
 })
 test('点击箱体或标签锁定同一木箱',()=>{
   const project=({x,y})=>({x:18*(x-y),y:9*(x+y)})
