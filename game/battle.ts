@@ -1,5 +1,5 @@
 export type Fighter={
-  name:string,life:number,max_life:number,inner:number,max_inner:number,stamina:number,
+  head?:number,name:string,life:number,max_life:number,inner:number,max_inner:number,stamina:number,
   attack:number,defense:number,lightness:number,level:number,exp:number,hurt:number,
   train_points:number,item_train_points:number,aptitude:number,life_growth:number,fame:number,
   skill:string,power:number,cost:number

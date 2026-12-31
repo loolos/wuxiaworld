@@ -142,3 +142,48 @@ test('交还缺页后可暂缓邀请，已打开的木箱不刷新',()=>{
   assert.deepEqual(team,[1])
   assert.equal(slots[0].triggers.空格,undefined)
 })
+
+import {visits,visitSlots,ready,recover} from './story.ts'
+test('胡斐同行，追回七心海棠、求药、治眼、胡苗决战取书',()=>{
+  const bag=new Map(),hero={fame:0},wars=[]
+  for(const [index,v] of visits.entries()){
+    assert.ok(ready(index,bag))
+    const local=visitSlots(data.locations[v.map])
+    const script=run(events[v.id],local[v.slot],bag,local,hero,[1],v.item)
+    for(let n=script.next();!n.done;n=script.next(true)){
+      if(n.value.line!==undefined){
+        assert.ok(data.talk[n.value.line])
+        assert.ok(data.frames['face'+n.value.face])
+      }
+      if(n.value.battle!==undefined) wars.push(n.value.battle)
+      assert.ok(!n.value.defeat)
+    }
+  }
+  assert.deepEqual(wars,[2,3,4])
+  assert.deepEqual([...bag],[[116,1],[144,1]])
+  assert.equal(ready(visits.length,bag),false)
+})
+test('无药不可治眼，拒战或落败不发书',()=>{
+  assert.equal(ready(4,new Map()),false)
+  for(const accept of [false,true]){
+    const bag=new Map(),local=visitSlots(data.locations.miao)
+    const script=run(events[33],local[8],bag,local,{fame:0},[1])
+    assert.equal(script.next().value.line,130)
+    assert.ok(script.next().value.ask)
+    const next=script.next(accept)
+    if(accept){
+      assert.equal(next.value.battle,4)
+      assert.equal(script.next(false).value.line,135)
+    }
+    assert.ok(script.next().done)
+    assert.equal(bag.size,0)
+  }
+})
+test('胡斐持刀出战可击败苗人凤',()=>{
+  const hu={...data.people[1],power:data.blade.attack_10,cost:data.blade.inner_cost*5}
+  for(let i=0;i<5;i++) settle(hu,1200,()=>.5)
+  recover(hu)
+  const duel=new Duel(hu,{...data.people[3]},500,0)
+  while(duel.won===undefined) duel.play(hu.inner>=5?'guard':'attack',()=>.5)
+  assert.ok(duel.won)
+})
