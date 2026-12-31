@@ -66,19 +66,34 @@ export function drawWorld(canvas:HTMLCanvasElement,{state,data,assets,step,goal,
   ctx.globalAlpha=0.45
   drawPlayer()
   ctx.globalAlpha=1
-  ctx.font='12px serif'
+  ctx.font=labelFont
   ctx.textAlign='center'
-  data.scenes.forEach((scene,id)=>{
-    const gate=scene.gates[0]
-    if(!gate) return
-    const {x,y}=anchor(gate)
-    const w=ctx.measureText(scene.name).width+10
-    if(x-w/2>=canvas.width||x+w/2<=0||y-76>=canvas.height||y-76+17<=0) return
+  for(const {id,name,x,y,w} of labels(ctx,center,data)){
     ctx.fillStyle='#152527e0'
     ctx.fillRect(x-w/2,y-76,w,17)
     ctx.fillStyle=id===target?'#5fd0c3':'#ffdfa1'
-    ctx.fillText(scene.name,x,y-63)
+    ctx.fillText(name,x,y-63)
+  }
+}
+const labelFont='12px serif'
+/** Place names that touch the screen, with the anchor of the first gate. */
+function labels(ctx:CanvasRenderingContext2D,center:Point,data:GameData){
+  const {width,height}=ctx.canvas
+  return data.scenes.flatMap(({name,gates:[gate]},id)=>{
+    if(!gate) return []
+    const dx=gate.x-center.x,dy=gate.y-center.y
+    const x=Math.floor(width/2)+18*(dx-dy),y=Math.floor(height/2)+9*(dx+dy)
+    const w=ctx.measureText(name).width+10
+    return x-w/2>=width||x+w/2<=0||y-76>=height||y-59<=0?[]:[{id,name,x,y,w}]
   })
+}
+/** The place whose name was tapped. The box is padded for fingers. */
+export function labelAt(canvas:HTMLCanvasElement,state:State,data:GameData,clientX:number,clientY:number):number|undefined{
+  if(!state.world) return
+  const rect=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d')!
+  const px=(clientX-rect.left)*canvas.width/rect.width,py=(clientY-rect.top)*canvas.height/rect.height
+  ctx.font=labelFont
+  return labels(ctx,state.world,data).find(l=>Math.abs(px-l.x)<=l.w/2+4&&py>=l.y-82&&py<=l.y-53)?.id
 }
 export function cellAt(canvas:HTMLCanvasElement,state:State,clientX:number,clientY:number):Point{
   const rect=canvas.getBoundingClientRect()

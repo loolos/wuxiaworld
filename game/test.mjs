@@ -13,6 +13,7 @@ import {missing,run} from './core/vm.ts'
 import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
 import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
 import {enter} from './content/places.ts'
+import {bearing,goHome,shelter,stepIn,stepOut,travelTo} from './content/journey.ts'
 
 const data=loadData()
 const playable=JSON.parse(readFileSync(new URL('./content/playable.json',import.meta.url)))
@@ -686,6 +687,69 @@ test('visibleRows 不漏画：屏幕内贴图所在格都在其中',()=>{
       }
     }
   }
+})
+test('走进场景再离开，回到原来那格；直达后离开，站在门前格',()=>{
+  const state=withHu()
+  stepOut(state,data,world)
+  assert.deepEqual(state.world,{x:84,y:93})
+  assert.deepEqual(state.player,data.scenes[0].entry)
+  assert.ok(!isExit(state,data,state.player))
+  // Approach the cave from another side than its doorstep.
+  const side={x:63,y:51}
+  state.world={...side}
+  stepIn(state,data,5)
+  assert.equal(state.world,undefined)
+  assert.equal(state.scene,5)
+  assert.deepEqual(state.player,data.scenes[5].entry)
+  assert.ok(state.visited.includes(5))
+  const back=deserialize(serialize(state,data),data)
+  stepOut(back,data,world)
+  assert.deepEqual(back.world,side)
+  assert.equal(back.door,undefined)
+  travelTo(state,{label:'',scene:50,at:{x:20,y:19}})
+  assert.equal(state.door,undefined)
+  assert.deepEqual(state.player,{x:20,y:19})
+  stepOut(state,data,world)
+  assert.deepEqual(state.world,{x:396,y:374})
+})
+test('山洞门口：剧情完成前关闭，完成后进入',()=>{
+  for(const chapter of [0,6]){
+    const state=withHu()
+    replayVisits(state,data,chapter)
+    stepOut(state,data,world)
+    const path=worldRoute(world,data,state.world,data.scenes[5].gates[0])
+    const p={...state.world}
+    for(const d of path){p.x+=directions[d][0];p.y+=directions[d][1]}
+    assert.equal(gateAt(data,p),5)
+    assert.equal(enter(state,data,5).kind,chapter?'scene':'closed')
+  }
+})
+test('战败清空大地图位置；大地图打不开时留在场景内且不丢位置',()=>{
+  const state=withHu()
+  stepOut(state,data,world)
+  state.world={x:100,y:100}
+  const lost=deserialize(serialize(state,data),data)
+  goHome(lost)
+  assert.equal(lost.world,undefined)
+  assert.equal(lost.door,undefined)
+  assert.deepEqual([lost.scene,lost.player],[0,{x:24,y:20}])
+  shelter(state,data)
+  assert.equal(state.world,undefined)
+  assert.deepEqual(state.player,data.scenes[0].entry)
+  stepOut(state,data,world)
+  assert.deepEqual(state.world,{x:100,y:100})
+})
+test('三个步行场景走出去都站得住，不在水里',()=>{
+  for(const scene of [0,5,50]){
+    const state=at(scene,20,20)
+    stepOut(state,data,world)
+    assert.ok(canStand(world,state.world)&&!isWater(world,state.world))
+  }
+})
+test('方向箭头与屏幕方向一致',()=>{
+  const o={x:100,y:100}
+  for(const [x,y,arrow] of [[10,0,'↘'],[0,10,'↙'],[-10,0,'↖'],[0,-10,'↗'],[10,-10,'→'],[-10,10,'←'],[10,10,'↓'],[-10,-10,'↑'],[0,0,'']])
+    assert.equal(bearing(o,{x:100+x,y:100+y}),arrow,x+','+y)
 })
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)

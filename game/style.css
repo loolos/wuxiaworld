@@ -79,10 +79,9 @@ aside,#bag{pointer-events:none}
   .field{height:clamp(85px,32dvh,240px)}
   header span{display:none}
 }
-#invite,#leave{background:#152527;color:#f6e8ce;border:1px solid #bc9964}
-#invite::backdrop,#leave::backdrop{background:#071013ad}
-#leave div{display:flex;flex-direction:column;gap:8px;min-width:200px}
-#leave button,#invite button{min-height:44px}
+#invite{background:#152527;color:#f6e8ce;border:1px solid #bc9964}
+#invite::backdrop{background:#071013ad}
+#invite button{min-height:44px}
 #travel:disabled{display:none}
 #travel{margin-left:auto}
 #travel:not([hidden]):enabled+#rest{margin-left:0}
