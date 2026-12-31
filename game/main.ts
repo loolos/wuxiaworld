@@ -1,7 +1,7 @@
 import {visits,visitSlots,ready,recover} from './story'
 import {Duel,settle,type Fighter} from './battle'
 import {challenge,fight} from './duel'
-import {destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
+import {walkFrame,destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
   locations:Record<string,Slot[]>
@@ -106,7 +106,7 @@ function draw(){
   actors.sort((a,b)=>a.x+a.y-b.x-b.y)
   for(const actor of actors){
     const {x,y}=project(actor)
-    const id=String(2501+7*direction+step)
+    const id=String(walkFrame(direction,step))
     if('slot' in actor){
       // The stitched scene already includes Hu Fei and the two chests.
       if(away()?actor.slot===0 || actor.x<0:actor.slot===1) continue
