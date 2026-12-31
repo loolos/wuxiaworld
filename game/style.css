@@ -61,7 +61,7 @@ aside,#bag{pointer-events:none}
 .fighters>div{width:46%}
 #hero{text-align:right}
 .fighters meter{display:block;width:100%;height:18px}
-.field{background:#dae4e7 url('../maps/war/war_000.png') center 53% / max(185%,1100px) auto;height:clamp(110px,36dvh,310px);position:relative;overflow:hidden}
+.field{background:#dae4e7 center 53% / max(185%,1100px) auto;height:clamp(110px,36dvh,310px);position:relative;overflow:hidden}
 .field img{position:absolute;width:auto;height:clamp(56px,12dvh,96px);image-rendering:pixelated;bottom:22%}
 #foe{right:60%}
 #self{left:60%}
@@ -79,7 +79,6 @@ aside,#bag{pointer-events:none}
   .field{height:clamp(85px,32dvh,240px)}
   header span{display:none}
 }
-.yan .field{background-image:url('../maps/war/war_001.png')}
 #invite{background:#152527;color:#f6e8ce;border:1px solid #bc9964}
 #invite::backdrop{background:#071013ad}
 #invite button{min-height:44px}
@@ -88,4 +87,3 @@ aside,#bag{pointer-events:none}
 #travel:not([hidden]):enabled+#rest{margin-left:0}
 #bag{max-width:54%}
 @media(max-width:540px){header{gap:4px;padding:5px}header b{font-size:16px}header button,#restart,#rest{font-size:13px;padding:8px 6px}}
-.miao .field{background-image:url('../maps/war/war_002.png')}

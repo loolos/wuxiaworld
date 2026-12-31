@@ -1,0 +1,54 @@
+import type {GameData,Person,Point,Slot} from './types'
+
+/** Everything that a save contains. Only modules in core/ and content/ write to it. */
+export type State={
+  version:2
+  scene:number
+  player:Point
+  direction:number
+  /** Number of finished story visits, see content/story.ts. */
+  chapter:number
+  team:number[]
+  bag:Map<number,number>
+  /** People that differ from the data table. The hero is person 0. */
+  people:Record<number,Person>
+  /** Scenes touched so far, each with all 200 event slots. */
+  slots:Record<number,Slot[]>
+  /** Layer edits made by scripts: scene -> "layer,x,y" -> tile. */
+  tiles:Record<number,Record<string,number>>
+  opened:number[]
+}
+export const SLOTS=200
+export function newState(start:{scene:number,player:Point}):State{
+  return {version:2,scene:start.scene,player:{...start.player},direction:3,chapter:0,team:[],bag:new Map(),people:{},slots:{},tiles:{},opened:[]}
+}
+export function person(state:State,data:GameData,id:number):Person{
+  return state.people[id]??=structuredClone(data.people[id])
+}
+export function give(state:State,item:number,count:number){
+  const n=(state.bag.get(item)??0)+count
+  if(n>0) state.bag.set(item,n)
+  else state.bag.delete(item)
+}
+/** New members hand over what they carry, as in the original game. */
+export function join(state:State,data:GameData,id:number){
+  if(id===0||state.team.includes(id)) return
+  state.team.push(id)
+  const p=person(state,data,id)
+  for(const [item,count] of p.items) give(state,item,count)
+  p.items=[]
+}
+/** The export lists active slots only. Scripts also address the dormant ones. */
+export function initialSlots(data:GameData,scene:number):Slot[]{
+  const known=new Map(data.scenes[scene]?.slots.map(s=>[s.slot,s]))
+  return Array.from({length:SLOTS},(_,slot)=>structuredClone(known.get(slot))??
+    {slot,x:-1,y:-1,block:0,triggers:{},anim:[-1,-1,-1,0]})
+}
+export function slotsOf(state:State,data:GameData,scene=state.scene):Slot[]{
+  return state.slots[scene]??=initialSlots(data,scene)
+}
+/** Scripts edit the scene before a fight. A defeat calls the returned function to undo that. */
+export function checkpoint(state:State){
+  const slots=structuredClone(state.slots),tiles=structuredClone(state.tiles)
+  return ()=>{state.slots=slots;state.tiles=tiles}
+}

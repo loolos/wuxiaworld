@@ -1,0 +1,74 @@
+import {initialSlots,join,newState,person,type State} from './state.ts'
+import type {GameData,Person,Slot} from './types'
+
+export const saveKey='wuxiaworld.save.v2'
+export const legacyKey='wuxiaworld.hufei.v1'
+type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>
+
+/** Only slots that differ from the tables are written, so saves stay small. */
+export function serialize(state:State,data:GameData){
+  const slots:Record<number,Slot[]>={}
+  for(const [scene,list] of Object.entries(state.slots)){
+    const base=initialSlots(data,+scene)
+    const changed=list.filter((s,i)=>JSON.stringify(ordered(s))!==JSON.stringify(ordered(base[i])))
+    if(changed.length) slots[+scene]=changed
+  }
+  return JSON.stringify({...state,bag:[...state.bag],slots})
+}
+const ordered=({slot,x,y,block,triggers:t,anim}:Slot)=>[slot,x,y,block,t.空格??-1,t.物品??-1,t.路过??-1,anim]
+
+function mergeSlots(data:GameData,scene:number,changed:Slot[]){
+  const list=initialSlots(data,scene)
+  for(const {slot,x,y,block,triggers,anim} of changed) if(list[slot]) list[slot]={slot,x,y,block,triggers,anim}
+  return list
+}
+export function deserialize(text:string,data:GameData):State|undefined{
+  const raw=JSON.parse(text)
+  if(raw?.version!==2||!data.scenes[raw.scene]||!Number.isInteger(raw.player?.x)||!Number.isInteger(raw.player?.y)) return
+  const slots:State['slots']={}
+  for(const [scene,changed] of Object.entries(raw.slots)) slots[+scene]=mergeSlots(data,+scene,changed as Slot[])
+  return {...raw,bag:new Map(raw.bag),slots}
+}
+
+type Legacy={
+  chapter?:number,hu?:Record<string,number>,player:{x:number,y:number},slots:Slot[],yan?:Slot[],away?:boolean
+  team?:number[],hero:Record<string,number>,bag:[number,number][],moralityChange?:number
+}
+const stats=['level','exp','life','max_life','inner','max_inner','stamina','hurt','attack','defense','lightness','train_points','item_train_points','fame'] as const
+function copyStats(to:Person,from:Record<string,number>){
+  for(const key of stats) if(Number.isFinite(from[key])) to[key]=from[key]
+}
+/** Reads the first public save format. `replay` applies finished visits to the shared scenes. */
+export function migrate(text:string,data:GameData,replay:(state:State,data:GameData,chapter:number)=>void):State|undefined{
+  const old:Legacy=JSON.parse(text)
+  if(!old||!Array.isArray(old.slots)||!Number.isInteger(old.player?.x)||!Number.isInteger(old.player?.y)) return
+  const state=newState({scene:old.away?50:0,player:old.player})
+  state.slots[0]=mergeSlots(data,0,old.slots)
+  if(old.yan) state.slots[50]=mergeSlots(data,50,old.yan)
+  const hero=person(state,data,0)
+  if(old.team?.includes(1)){
+    join(state,data,1)
+    replay(state,data,Math.max(0,old.chapter??0))
+    if(old.hu) copyStats(person(state,data,1),old.hu)
+  }
+  // Replaying repeats rewards, so the old numbers win. The first version never
+  // handed over what Hu Fei carries, so those items are added on top.
+  const carried=state.team.length?data.people[1].items:[]
+  state.bag=new Map(old.bag)
+  for(const [item,count] of carried) state.bag.set(item,(state.bag.get(item)??0)+count)
+  copyStats(hero,old.hero)
+  hero.morality=Math.max(0,Math.min(100,data.people[0].morality+(old.moralityChange??0)))
+  state.scene=old.away?50:0
+  state.player={...old.player}
+  return state
+}
+export function loadSave(store:Store,data:GameData,replay:(state:State,data:GameData,chapter:number)=>void){
+  const text=store.getItem(saveKey)
+  if(text) return deserialize(text,data)
+  const old=store.getItem(legacyKey)
+  if(old) return migrate(old,data,replay)
+}
+export function clearSave(store:Store){
+  store.removeItem(saveKey)
+  store.removeItem(legacyKey)
+}

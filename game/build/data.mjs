@@ -1,0 +1,63 @@
+// Turns the decoded repository files into one compact data object plus the
+// list of images the playable content needs. Shared by Vite and the tests.
+import {readFileSync,readdirSync} from 'node:fs'
+
+const root=new URL('../../',import.meta.url)
+const read=path=>readFileSync(new URL(path,root),'utf8')
+const json=path=>JSON.parse(read(path))
+const seq=n=>Array.from({length:n},(_,i)=>i+1)
+export const pad=(n,size)=>String(n).padStart(size,'0')
+const personKeys=['head','name','sex','level','exp','life','max_life','life_growth','hurt','poison','stamina','inner','max_inner',
+  'inner_nature','attack','defense','lightness','train_points','item_train_points','aptitude','fame','morality','poison_use']
+
+function person(p){
+  const out=Object.fromEntries(personKeys.map(k=>[k,p[k]]))
+  // Skill id 0 marks an empty slot. Item slots need a positive count and id.
+  out.skills=seq(10).filter(i=>p['wugong_'+i]>0).map(i=>[p['wugong_'+i],p['wugong_level_'+i]])
+  out.items=seq(4).filter(i=>p['item_'+i]>0 && p['item_count_'+i]>0).map(i=>[p['item_'+i],p['item_count_'+i]])
+  out.anim=seq(5).map(i=>p['anim_frames_'+i])
+  return out
+}
+export function loadData(){
+  const report=json('sprites/report.json')
+  const walk={}
+  for(const file of readdirSync(new URL('../content/walk/',import.meta.url)))
+    if(file.endsWith('.txt')) walk[+file.slice(0,3)]=readFileSync(new URL('../content/walk/'+file,import.meta.url),'utf8').trim().split('\n')
+  return {
+    people:json('data/person.json').map(person),
+    items:json('data/thing.json').map(t=>t.name),
+    skills:json('data/wugong.json').map(w=>({name:w.name,type:w.type,cost:w.inner_cost,power:seq(10).map(i=>w['attack_'+i])})),
+    wars:json('data/war.json').map(w=>({name:w.name,map:w.map,exp:w.exp,
+      ours:seq(6).map(i=>Math.max(w['manual_'+i],w['auto_'+i])).filter(id=>id>=0),
+      forced:w.auto_1>=0,
+      enemies:seq(20).map(i=>w['enemy_'+i]).filter(id=>id>=0)})),
+    scenes:json('flow/scenes.json').map(s=>({name:s.name,slots:s.slots.map(({slot,x,y,block,triggers,anim})=>({slot,x,y,block,triggers,anim}))})),
+    events:Object.fromEntries(read('kdef/events.jsonl').trim().split('\n').map(line=>{
+      const {event,instructions}=JSON.parse(line)
+      return [event,instructions.map(({op,args})=>[op,...args])]
+    })),
+    talk:Object.fromEntries([...read('talk/talk.txt').matchAll(/^\[(\d+)\] (.*)$/gm)].map(m=>[m[1],m[2].replaceAll('*','')])),
+    walkers:Object.fromEntries(report.MMAP.entries.filter(e=>e.slot>=2501&&e.slot<=2528).map(e=>[e.slot,[e.xoff,e.yoff]])),
+    walk
+  }
+}
+/** Images are keyed by repository path. `playable` comes from content/playable.json. */
+export function imagePaths(data,playable){
+  const paths=new Set()
+  for(const id of playable.scenes) paths.add(`maps/scenes/scene_${pad(id,3)}.png`)
+  for(let i=2501;i<=2528;i++) paths.add(`sprites/MMAP/${i}.png`)
+  for(const file of readdirSync(new URL('sprites/HDGRP/',root))) if(file.endsWith('.png')) paths.add('sprites/HDGRP/'+file)
+  const fighters=new Set(playable.fighters)
+  for(const id of playable.wars){
+    paths.add(`maps/war/war_${pad(data.wars[id].map,3)}.png`)
+    for(const p of data.wars[id].enemies) fighters.add(p)
+  }
+  for(const id of fighters) for(const dir of [1,2]) for(const path of fightFrames(data.people[id],dir)) paths.add(path)
+  return [...paths]
+}
+/** FIGHT sheets hold four directions per attack type: ↗ ↘ ↖ ↙. */
+export function fightFrames(p,dir){
+  const type=p.anim.findIndex(n=>n>0)
+  const n=p.anim[type]
+  return Array.from({length:n},(_,i)=>`sprites/FIGHT${pad(p.head,3)}/${pad(dir*n+i,4)}.png`)
+}

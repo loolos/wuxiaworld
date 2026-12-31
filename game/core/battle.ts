@@ -1,8 +1,14 @@
-export type Fighter={
-  head?:number,name:string,life:number,max_life:number,inner:number,max_inner:number,stamina:number,
-  attack:number,defense:number,lightness:number,level:number,exp:number,hurt:number,
-  train_points:number,item_train_points:number,aptitude:number,life_growth:number,fame:number,
-  skill:string,power:number,cost:number
+import type {Person,Skill} from './types'
+
+export type Fighter=Person&{skill:string,power:number,cost:number}
+/** Bind battle numbers for the strongest skill. The person object itself stays shared, so
+ *  damage and experience apply to the same record that the save holds. */
+export function arm(p:Person,skills:Skill[]):Fighter{
+  const options=p.skills.map(([id,points])=>{
+    const level=1+Math.floor(points/100),s=skills[id]
+    return {skill:s.name,power:s.power[level-1],cost:s.cost*Math.ceil(level/2)}
+  }).sort((a,b)=>b.power-a.power)
+  return Object.assign(p,options[0]??{skill:'普通攻击',power:0,cost:0})
 }
 export type Choice='attack'|'guard'|'rest'|'herb'
 export const attenuation=(range:number)=>range<10?(100-(range-1)*3)/100:2/3
@@ -15,7 +21,7 @@ export function damage(a:Fighter,b:Fighter,range=1,rng=Math.random){
   return Math.max(roll(8),Math.floor((base+a.stamina/15+b.hurt/20)*attenuation(range)))
 }
 
-export function settle(hero:Fighter,earned:number,rng=Math.random){
+export function settle(hero:Person,earned:number,rng=Math.random){
   hero.life=Math.max(hero.life,Math.ceil(hero.max_life/5))
   hero.stamina=Math.max(hero.stamina,10)
   hero.exp=Math.min(60000,hero.exp+earned)
@@ -47,6 +53,12 @@ export class Duel{
     this.enemy=enemy
     this.reward=reward
     this.herbs=herbs
+  }
+  /** A cautious default for automatic fights. */
+  advise():Choice{
+    const h=this.hero
+    if(h.inner>=5) return 'guard'
+    return this.herbs?'herb':h.life>h.max_life/2?'attack':'rest'
   }
   play(choice:Choice,rng=Math.random){
     if(this.won!==undefined) throw Error('切磋已结束')

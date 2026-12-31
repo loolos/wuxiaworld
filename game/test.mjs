@@ -1,32 +1,69 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chestAt,walkFrame,directions,destination,route,canMove,run} from './engine.ts'
-import config from './vite.config.mjs'
-const {scene,events,talk}=JSON.parse(config.define.GAME)
-test('胡斐阻挡与边界',()=>{
-  assert.equal(canMove({x:24,y:19},scene.slots),false)
-  assert.equal(canMove({x:24,y:20},scene.slots),true)
-  assert.equal(canMove({x:-1,y:20},scene.slots),false)
+import {existsSync,readFileSync} from 'node:fs'
+import {loadData,imagePaths} from './build/data.mjs'
+import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
+import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
+import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
+import {checkpoint,join,person,slotsOf,SLOTS} from './core/state.ts'
+import {missing,run} from './core/vm.ts'
+import {canMove,isFloor,nearby,slotAt} from './core/world.ts'
+import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,trips,visits} from './content/story.ts'
+
+const data=loadData()
+const playable=JSON.parse(readFileSync(new URL('./content/playable.json',import.meta.url)))
+const context=(state,slot,more={})=>({state,data,scene:state.scene,slot,skip:skipped,...more})
+const event=(state,id,slot,more)=>run(context(state,slot,more),id)
+/** Runs a script to the end. `answer` gives the reply to each question or battle. */
+function play(script,answer=()=>true){
+  const log=[]
+  let n=script.next()
+  while(!n.done){
+    log.push(n.value)
+    n=script.next(['ask','battle'].includes(n.value.type)?answer(n.value):undefined)
+  }
+  return log
+}
+const lines=log=>log.filter(c=>c.type==='say').map(c=>c.line)
+const at=(scene,x,y)=>Object.assign(newGame(),{scene,player:{x,y}})
+const fighter=id=>arm(structuredClone(data.people[id]),data.skills)
+function withHu(){
+  const state=newGame()
+  join(state,data,1)
+  return state
+}
+const memory=init=>{
+  const map=new Map(Object.entries(init??{}))
+  return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k),map}
+}
+
+test('胡斐阻挡、墙壁与边界',()=>{
+  const state=newGame()
+  assert.equal(canMove(state,data,{x:24,y:19}),false)
+  assert.equal(canMove(state,data,{x:24,y:20}),true)
+  assert.equal(canMove(state,data,{x:24,y:18}),false)
+  assert.equal(canMove(state,data,{x:-1,y:20}),false)
 })
 test('七句全部结束后才改写入口',()=>{
-  const slot=structuredClone(scene.slots[0])
-  const script=run(events[1],slot,new Map())
+  const state=newGame(),slot=slotsOf(state,data)[0]
+  const script=event(state,1,0)
   for(let i=0;i<7;i++){
     assert.equal(script.next().value.line,i)
-    assert.ok(talk[i])
+    assert.ok(data.talk[i])
     assert.equal(slot.triggers.空格,1)
   }
   assert.ok(script.next().done)
   assert.deepEqual(slot.triggers,{空格:2,物品:10})
 })
 test('开箱发放物品并移除入口',()=>{
-  const bag=new Map()
-  for(const slot of structuredClone(scene.slots.slice(2))){
-    assert.deepEqual([...run(events[slot.triggers.空格],slot,bag)],[{morality:-1}])
+  const state=newGame()
+  for(const slot of slotsOf(state,data).slice(2,4)){
+    assert.deepEqual(play(event(state,slot.triggers.空格,slot.slot)),[{type:'morality',delta:-1}])
     assert.equal(slot.triggers.空格,undefined)
     assert.equal(slot.anim[0],2468)
   }
-  assert.deepEqual([...bag],[[11,3],[174,150]])
+  assert.deepEqual([...state.bag],[[11,3],[174,150]])
+  assert.equal(person(state,data,0).morality,48)
 })
 test('屏幕偏移反算等距网格并限制边界',()=>{
   const p={x:24,y:20}
@@ -34,192 +71,294 @@ test('屏幕偏移反算等距网格并限制边界',()=>{
   assert.deepEqual(destination(p,0,-36),{x:22,y:18})
   assert.deepEqual(destination(p,-3000,0),{x:2,y:60})
 })
-test('点击胡斐停在邻格，点击身后可以绕行',()=>{
+test('点击胡斐停在邻格，绕过障碍',()=>{
   const p={x:24,y:20}
-  assert.deepEqual(route(p,scene.slots[0],scene.slots),[])
-  assert.equal(route(p,{x:24,y:18},scene.slots).length,4)
+  const free=q=>q.x>=2&&q.y>=2&&q.x<=60&&q.y<=60&&!(q.x===24&&q.y===19)
+  assert.deepEqual(route(p,{x:24,y:19},free),[])
+  assert.equal(route(p,{x:24,y:18},free).length,4)
 })
-
-import {Duel,damage,settle,attenuation} from './battle.ts'
-const data=JSON.parse(config.define.GAME)
-test('切磋可拒绝，事件入口保持原状',()=>{
-  const slot=structuredClone(scene.slots[0])
-  const script=run(events[2],slot,new Map())
-  assert.equal(script.next().value.line,18)
-  assert.ok(script.next().value.ask)
-  assert.ok(script.next(false).done)
-})
-for(const won of [true,false]){
-  test('切磋分支与再访 '+won,()=>{
-    const [hero,enemy]=structuredClone(data.people)
-    const duel=new Duel(hero,enemy,150,0)
-    while(duel.won===undefined) duel.play(won?'guard':'attack',()=>.5)
-    assert.equal(duel.won,won)
-    assert.ok(hero.life>=hero.max_life/5)
-    assert.equal(hero.level,won?3:1)
-    assert.equal(hero.train_points,Math.floor(duel.earned*.8))
-    assert.throws(()=>duel.play('attack'))
-    const slots=structuredClone(scene.slots)
-    const script=run(events[2],slots[0],new Map(),slots,hero)
-    script.next();script.next()
-    assert.equal(script.next(true).value.line,19)
-    assert.equal(script.next().value.battle,0)
-    assert.equal(script.next(won).value.line,won?9:7)
-    Array.from(script)
-    assert.equal(slots[0].triggers.空格,won?3:4)
-    assert.equal(slots[1].triggers.路过,won?8:9)
-    Array.from(run(events[slots[1].triggers.路过],slots[1],new Map(),slots))
-    assert.equal(slots[0].triggers.空格,won?5:6)
-  })
-}
-test('距离衰减、内力消耗与生命下限',()=>{
-  const [hero,enemy]=structuredClone(data.people)
-  assert.equal(attenuation(10),2/3)
-  assert.ok(damage(enemy,hero,1,()=>.5)>damage(enemy,hero,9,()=>.5))
-  hero.inner=0
-  const d=new Duel(hero,enemy,150,1)
-  assert.throws(()=>d.play('guard'))
-  d.play('herb',()=>.5)
-  assert.equal(d.herbs,0)
-  assert.equal(hero.inner,hero.max_inner)
-  hero.life=0
-  settle(hero,0)
-  assert.equal(hero.life,7)
-})
-test('再访按原脚本选择战斗与奖励',()=>{
-  for(const [id,warId,exp] of [[5,7,50],[6,0,150]]){
-    const script=run(events[id],structuredClone(scene.slots[0]),new Map())
-    assert.equal(script.next().value.line,20)
-    script.next()
-    script.next(true)
-    assert.equal(script.next().value.battle,warId)
-    assert.equal(data.wars.find(w=>w.id===warId).exp,exp)
-    assert.equal(script.next(false).value.line,id===5?21:7)
-  }
-})
-
-test('阎基伏击胜负分支与刀谱获取',()=>{
-  for(const won of [false,true]){
-    const slots=structuredClone(data.yan)
-    const bag=new Map()
-    const script=run(events[20],slots[0],bag,slots)
-    for(let i=53;i<=59;i++) assert.equal(script.next().value.line,i)
-    assert.equal(script.next().value.battle,1)
-    if(!won){
-      assert.ok(script.next(false).value.defeat)
-      continue
-    }
-    assert.equal(script.next(true).value.line,60)
-    Array.from(script)
-    assert.equal(slots[0].triggers.路过,undefined)
-    const chest=slots.find(s=>s.slot===2)
-    Array.from(run(events[22],chest,bag,slots))
-    assert.equal(bag.get(133),1)
-    assert.equal(chest.triggers.空格,undefined)
-  }
-})
-test('交还缺页后可暂缓邀请，已打开的木箱不刷新',()=>{
-  const slots=structuredClone(scene.slots)
-  const bag=new Map([[133,1]])
-  const team=[]
-  Array.from(run(events[13],slots[2],bag))
-  Array.from(run(events[10],slots[0],bag,slots,undefined,team))
-  assert.ok(bag.has(133))
-  const script=run(events[10],slots[0],bag,slots,undefined,team,133)
-  for(let i=24;i<=28;i++) assert.equal(script.next().value.line,i)
-  assert.equal(script.next().value.morality,2)
-  assert.ok(script.next().value.invite)
-  assert.ok(script.next(false).done)
-  assert.equal(slots[0].triggers.空格,11)
-  assert.equal(slots[2].triggers.空格,undefined)
-  assert.equal(slots[3].triggers.空格,834)
-  assert.ok(!bag.has(133))
-  const again=run(events[11],slots[0],bag,slots,undefined,team)
-  again.next()
-  assert.ok(again.next().value.invite)
-  again.next(true)
-  Array.from(again)
-  assert.deepEqual(team,[1])
-  assert.equal(slots[0].triggers.空格,undefined)
-})
-
-import {visits,visitSlots,ready,recover} from './story.ts'
-test('胡斐同行，追回七心海棠、求药、治眼、胡苗决战取书',()=>{
-  const bag=new Map(),hero={fame:0},wars=[]
-  for(const [index,v] of visits.entries()){
-    assert.ok(ready(index,bag))
-    const local=visitSlots(data.locations[v.map])
-    const script=run(events[v.id],local[v.slot],bag,local,hero,[1],v.item)
-    for(let n=script.next();!n.done;n=script.next(true)){
-      if(n.value.line!==undefined){
-        assert.ok(data.talk[n.value.line])
-        assert.ok(data.frames['face'+n.value.face])
-      }
-      if(n.value.battle!==undefined) wars.push(n.value.battle)
-      assert.ok(!n.value.defeat)
-    }
-  }
-  assert.deepEqual(wars,[2,3,4])
-  assert.deepEqual([...bag],[[116,1],[144,1]])
-  assert.equal(ready(visits.length,bag),false)
-})
-test('无药不可治眼，拒战或落败不发书',()=>{
-  assert.equal(ready(4,new Map()),false)
-  for(const accept of [false,true]){
-    const bag=new Map(),local=visitSlots(data.locations.miao)
-    const script=run(events[33],local[8],bag,local,{fame:0},[1])
-    assert.equal(script.next().value.line,130)
-    assert.ok(script.next().value.ask)
-    const next=script.next(accept)
-    if(accept){
-      assert.equal(next.value.battle,4)
-      assert.equal(script.next(false).value.line,135)
-    }
-    assert.ok(script.next().done)
-    assert.equal(bag.size,0)
-  }
-})
-test('胡斐持刀出战可击败苗人凤',()=>{
-  const hu={...data.people[1],power:data.blade.attack_10,cost:data.blade.inner_cost*5}
-  for(let i=0;i<5;i++) settle(hu,1200,()=>.5)
-  recover(hu)
-  const duel=new Duel(hu,{...data.people[3]},500,0)
-  while(duel.won===undefined) duel.play(hu.inner>=5?'guard':'attack',()=>.5)
-  assert.ok(duel.won)
-})
-
 test('四个等距方向使用对应的站立帧和六张行走帧',()=>{
   const origin={x:30,y:30}
   for(const [dx,dy,first] of [[18,9,2508],[-18,9,2522],[-18,-9,2515],[18,-9,2501]]){
     const target=destination(origin,dx,dy)
-    const path=route(origin,target,[])
+    const path=route(origin,target,()=>true)
     assert.equal(path.length,1)
     assert.deepEqual(directions[path[0]],[target.x-origin.x,target.y-origin.y])
     for(let step=0;step<=6;step++){
-      const frame=walkFrame(path[0],step)
-      assert.equal(frame,first+step)
-      assert.ok(data.frames[frame])
+      assert.equal(walkFrame(path[0],step),first+step)
+      assert.ok(data.walkers[first+step])
+    }
+  }
+})
+test('点击箱体或标签锁定同一木箱',()=>{
+  const project=({x,y})=>({x:18*(x-y),y:9*(x+y)})
+  const chests=slotsOf(newGame(),data).slice(2,4)
+  for(const chest of chests){
+    const {x,y}=project(chest)
+    for(const dy of [0,12,26,33]) assert.equal(targetAt({x,y:y-dy},chests,project),chest)
+  }
+  assert.equal(targetAt(project({x:24,y:19}),chests,project),undefined)
+})
+
+test('切磋可拒绝，事件入口保持原状',()=>{
+  const state=newGame(),before=structuredClone(slotsOf(state,data))
+  const log=play(event(state,2,0),()=>false)
+  assert.deepEqual(log.map(c=>c.type),['say','ask'])
+  assert.deepEqual(slotsOf(state,data),before)
+})
+for(const won of [true,false]) test('切磋分支与再访 '+won,()=>{
+  const hero=fighter(0),duel=new Duel(hero,fighter(1),data.wars[0].exp,0)
+  while(duel.won===undefined) duel.play(won?'guard':'attack',()=>.5)
+  assert.equal(duel.won,won)
+  assert.ok(hero.life>=hero.max_life/5)
+  assert.equal(hero.level,won?3:1)
+  assert.throws(()=>duel.play('attack'))
+  const state=newGame(),slots=slotsOf(state,data)
+  const log=play(event(state,2,0),c=>c.type==='ask'||won)
+  assert.deepEqual(log.slice(0,4).map(c=>c.line??c.war??c.about),[18,'battle',19,0])
+  assert.equal(log[4].line,won?9:7)
+  assert.equal(slots[0].triggers.空格,won?3:4)
+  assert.equal(slots[1].triggers.路过,won?8:9)
+  play(event(state,slots[1].triggers.路过,1))
+  assert.equal(slots[0].triggers.空格,won?5:6)
+})
+test('再访按原脚本选择战斗与奖励',()=>{
+  for(const [id,war,exp] of [[5,7,50],[6,0,150]]){
+    const log=play(event(newGame(),id,0),c=>c.type==='ask')
+    assert.equal(log.find(c=>c.type==='battle').war,war)
+    assert.equal(data.wars[war].exp,exp)
+  }
+})
+test('距离衰减、内力消耗与生命下限',()=>{
+  const hero=fighter(0),enemy=fighter(1)
+  assert.equal(attenuation(10),2/3)
+  assert.ok(damage(enemy,hero,1,()=>.5)>damage(enemy,hero,9,()=>.5))
+  hero.inner=0
+  const duel=new Duel(hero,enemy,150,1)
+  assert.throws(()=>duel.play('guard'))
+  duel.play('herb',()=>.5)
+  assert.equal(duel.herbs,0)
+  hero.life=0
+  settle(hero,0)
+  assert.equal(hero.life,7)
+})
+
+test('阎基伏击胜负分支与刀谱获取',()=>{
+  for(const won of [false,true]){
+    const state=at(50,20,19),slots=slotsOf(state,data)
+    assert.deepEqual(arrival(state,data),{event:20,slot:0})
+    const undo=checkpoint(state)
+    const log=play(event(state,20,0),()=>won)
+    assert.equal(log.find(c=>c.type==='battle').war,1)
+    assert.equal(log.at(-1).type==='defeat',!won)
+    assert.equal(slots[0].triggers.路过,undefined)
+    if(!won){
+      undo()
+      assert.deepEqual(arrival(state,data),{event:20,slot:0})
+      continue
+    }
+    assert.equal(arrival(state,data),undefined)
+    play(event(state,22,2))
+    assert.equal(state.bag.get(133),1)
+  }
+})
+test('交还缺页后可暂缓邀请，入队时交出随身物品',()=>{
+  const state=newGame(),slots=slotsOf(state,data)
+  play(event(state,1,0))
+  play(event(state,13,2))
+  state.bag.set(133,1)
+  play(event(state,10,0))
+  assert.ok(state.bag.has(133))
+  play(event(state,10,0,{used:133}),()=>false)
+  assert.equal(slots[0].triggers.空格,11)
+  assert.equal(slots[2].triggers.空格,undefined)
+  assert.ok(!state.bag.has(133))
+  play(event(state,11,0))
+  assert.deepEqual(state.team,[1])
+  assert.equal(slots[0].triggers.空格,undefined)
+  assert.equal(state.bag.get(135),1)
+  assert.equal(state.bag.get(11),13)
+})
+test('路过触发的脚本能看到队友',()=>{
+  // Event 27 stays silent without Hu Fei and arms Yan Ji's slot with him.
+  for(const state of [newGame(),withHu()]){
+    state.scene=50
+    const slot=slotAt(state,data,{x:32,y:24},'路过')
+    play(event(state,slot.triggers.路过,slot.slot))
+    assert.equal(slotsOf(state,data)[1].triggers.空格,state.team.length?28:undefined)
+  }
+})
+test('胡斐同行，追回七心海棠、求药、治眼、胡苗决战取书',()=>{
+  const state=withHu(),wars=[]
+  for(let i=0;i<visits.length;i++){
+    assert.ok(ready(i,state.bag))
+    const log=play(openVisit(state,data))
+    wars.push(...log.filter(c=>c.type==='battle').map(c=>c.war))
+    for(const line of lines(log)) assert.ok(data.talk[line])
+    assert.ok(!log.some(c=>c.type==='defeat'))
+    finishVisit(state,data)
+  }
+  assert.deepEqual(wars,[2,3,4])
+  assert.equal(state.bag.get(144),1)
+  assert.equal(state.bag.get(116),1)
+  assert.deepEqual(state.player,{x:24,y:20})
+  assert.equal(ready(visits.length,state.bag),false)
+  assert.equal(trips(state,data)[0].scene,5)
+  const hu=fighter(1)
+  Object.assign(hu,person(state,data,1))
+  arm(hu,data.skills)
+  const duel=new Duel(hu,fighter(3),500,0)
+  while(duel.won===undefined) duel.play(hu.inner>=5?'guard':'attack',()=>.5)
+  assert.ok(duel.won)
+})
+test('无药不可治眼，拒战或落败不发书',()=>{
+  assert.equal(ready(4,new Map()),false)
+  for(const accept of [false,true]){
+    const state=withHu()
+    replayVisits(state,data,5)
+    play(openVisit(state,data),c=>c.type==='ask'&&accept)
+    assert.ok(!state.bag.has(144))
+  }
+})
+
+function reach(state,target,radius=0){
+  const path=route(state.player,target,p=>canMove(state,data,p),radius)
+  const seen=[]
+  const p={...state.player}
+  for(const d of path){
+    p.x+=directions[d][0];p.y+=directions[d][1]
+    const slot=slotAt(state,data,p,'路过')
+    if(slot&&!seen.includes(slot.slot)) seen.push(slot.slot)
+  }
+  return {ok:Math.abs(p.x-target.x)+Math.abs(p.y-target.y)<=radius,seen,p}
+}
+test('雪山山洞：两战雪怪、军刀开门、取《雪山飛狐》',()=>{
+  const state=withHu()
+  Object.assign(state,{scene:5,player:{x:17,y:47}})
+  const slots=slotsOf(state,data)
+  assert.deepEqual(reach(state,{x:21,y:37}).seen,[0])
+  assert.equal(play(event(state,49,0))[1].war,5)
+  assert.equal(slots[0].triggers.路过,undefined)
+  play(event(state,51,7))
+  assert.equal(state.bag.get(34),1)
+  const door=reach(state,{x:20,y:22})
+  assert.ok(door.ok)
+  assert.deepEqual(door.seen,[6])
+  assert.equal(play(event(state,50,6))[1].war,6)
+  // The treasure room stays closed until the saber is used.
+  assert.equal(reach(state,{x:17,y:15}).ok,false)
+  play(event(state,53,8))
+  assert.equal(isFloor(state,data,{x:21,y:21}),false)
+  play(event(state,53,8,{used:135}))
+  assert.equal(isFloor(state,data,{x:21,y:21}),true)
+  assert.ok(reach(state,{x:17,y:15}).ok)
+  state.player={x:17,y:15}
+  assert.equal(nearby(state,data).slot,9)
+  play(event(state,54,9))
+  assert.equal(state.bag.get(145),1)
+})
+test('可玩场景中的每个触发点都走得到',()=>{
+  for(const [scene,start] of [[0,{x:24,y:20}],[50,{x:20,y:19}],[5,{x:17,y:47}]]){
+    const state=Object.assign(newGame(),{scene,player:start})
+    assert.ok(canMove(state,data,start))
+    if(scene===5) state.tiles[5]={'1,21,21':0}
+    for(const slot of slotsOf(state,data).filter(s=>s.x>=0)){
+      const radius=slot.triggers.路过===undefined?1:0
+      assert.ok(reach(state,slot,radius).ok,scene+'/'+slot.slot)
     }
   }
 })
 
-test('点击箱体或标签锁定同一木箱，已相邻时无需再走',()=>{
-  const project=({x,y})=>({x:18*(x-y),y:9*(x+y)})
-  for(const slots of [scene.slots,data.yan]){
-    for(const chest of slots.filter(s=>s.slot>=2&&s.slot<=4)){
-      const {x,y}=project(chest)
-      for(const dy of [0,12,26,33]){
-        assert.equal(chestAt({x,y:y-dy},slots,project),chest)
-      }
-      const start={x:chest.x+1,y:chest.y}
-      assert.deepEqual(route(start,chest,slots,1),[])
-      const p={x:24,y:20}
-      for(const d of route(p,chest,slots,1)){
-        p.x+=directions[d][0]
-        p.y+=directions[d][1]
-      }
-      assert.equal(Math.abs(p.x-chest.x)+Math.abs(p.y-chest.y),1)
-    }
+test('每个场景补齐 200 个事件槽',()=>{
+  const state=newGame()
+  for(let scene=0;scene<100;scene++){
+    const slots=slotsOf(state,data,scene)
+    assert.equal(slots.length,SLOTS)
+    assert.ok(slots.every((s,i)=>s.slot===i))
   }
-  assert.equal(chestAt(project(scene.slots[0]),scene.slots,project),undefined)
+})
+test('1,018 个事件逐一执行，全部分支不出错',()=>{
+  let gaps=0
+  const seen=new Set()
+  for(const id of Object.keys(data.events)) for(const answer of [true,false]) for(const rich of [true,false]){
+    const state=newGame()
+    if(rich){
+      state.team=[1]
+      for(let i=1;i<200;i++) state.bag.set(i,999)
+    }
+    const log=play(event(state,+id,0,rich?{used:data.events[id].find(i=>i[0]===4)?.[1]}:{}),()=>answer)
+    for(const c of log) if(c.type==='missing') seen.add(c.op)
+    gaps+=log.length
+  }
+  assert.ok(gaps>0)
+  assert.ok([...seen].every(op=>missing.has(op)))
+})
+test('操作码：离队、触发偏移、品德判断、学武、放书计数',()=>{
+  const patched=events=>({...data,events})
+  const go=(state,script,more)=>play(run({state,data:patched({1:script}),scene:0,slot:0,...more},1))
+  let state=withHu()
+  go(state,[[21,1]])
+  assert.deepEqual(state.team,[])
+  slotsOf(state,data)[0].triggers={空格:5}
+  go(state,[[26,-2,0,2,3,4]])
+  assert.deepEqual(slotsOf(state,data)[0].triggers,{空格:7})
+  for(const [low,item] of [[40,1],[60,2]]){
+    state=newGame()
+    go(state,[[28,0,low,100,0,4],[2,1,1],[7],[2,2,1]])
+    assert.deepEqual([...state.bag],[[item,1]])
+  }
+  state=newGame()
+  go(state,[[33,0,67,0],[33,0,67,0],[48,0,20]])
+  assert.deepEqual(person(state,data,0).skills.at(-1),[67,100])
+  assert.equal(person(state,data,0).max_life,52)
+  for(const done of [true,false]){
+    state=newGame()
+    for(const s of slotsOf(state,data,83).slice(11,done?25:24)) s.anim[0]=4664
+    go(state,[[61,0,4],[2,1,1],[7],[2,2,1]])
+    assert.deepEqual([...state.bag],[[done?1:2,1]])
+  }
+})
+
+test('存档只写改动，读回后一致',()=>{
+  const state=withHu()
+  play(event(state,1,0))
+  replayVisits(state,data,6)
+  slotsOf(state,data,83)
+  const text=serialize(state,data)
+  assert.ok(text.length<20000)
+  const back=deserialize(text,data)
+  assert.equal(serialize(back,data),text)
+  assert.deepEqual(slotsOf(back,data,24),slotsOf(state,data,24))
+  assert.deepEqual(back.bag,state.bag)
+  assert.equal(deserialize('{"version":1}',data),undefined)
+})
+test('旧版存档迁移后可继续',()=>{
+  const slots=structuredClone(data.scenes[0].slots)
+  slots[0].triggers={};slots[2].triggers={}
+  const old={chapter:6,player:{x:30,y:28},slots,yan:[],away:false,team:[1],moralityChange:3,
+    hero:{...data.people[0],level:9,exp:2300,attack:60},hu:{level:16,attack:111},bag:[[144,1],[11,2]]}
+  const store=memory({[legacyKey]:JSON.stringify(old)})
+  const state=loadSave(store,data,replayVisits)
+  assert.equal(state.chapter,6)
+  assert.deepEqual(state.player,{x:30,y:28})
+  assert.equal(person(state,data,0).level,9)
+  assert.equal(person(state,data,0).morality,53)
+  assert.equal(person(state,data,1).attack,111)
+  assert.deepEqual(person(state,data,1).skills,[[67,900]])
+  assert.equal(state.bag.get(135),1)
+  assert.equal(state.bag.get(11),12)
+  assert.equal(state.bag.get(144),1)
+  assert.equal(slotsOf(state,data,24)[8].triggers.空格,34)
+  assert.equal(slotsOf(state,data)[2].triggers.空格,undefined)
+  store.setItem(saveKey,serialize(state,data))
+  assert.deepEqual(loadSave(store,data,replayVisits).bag,state.bag)
+  clearSave(store)
+  assert.equal(store.map.size,0)
+})
+test('可玩内容引用的战斗、图片都已登记',()=>{
+  const root=new URL('../',import.meta.url)
+  for(const path of imagePaths(data,playable)) assert.ok(existsSync(new URL(path,root)),path)
+  // Every battle that a playable scene can start directly must be packaged.
+  const events=[20,2,5,6,...visits.map(v=>v.event),...data.scenes[5].slots.flatMap(s=>Object.values(s.triggers))]
+  for(const id of events) for(const [op,war] of data.events[id]) if(op===6) assert.ok(playable.wars.includes(war),'战斗 '+war)
 })
