@@ -79,3 +79,12 @@ aside,#bag{pointer-events:none}
   .field{height:clamp(85px,32dvh,240px)}
   header span{display:none}
 }
+.yan .field{background-image:url('../maps/war/war_001.png')}
+#invite{background:#152527;color:#f6e8ce;border:1px solid #bc9964}
+#invite::backdrop{background:#071013ad}
+#invite button{min-height:44px}
+#travel:disabled{display:none}
+#travel{margin-left:auto}
+#travel:not([hidden]):enabled+#rest{margin-left:0}
+#bag{max-width:54%}
+@media(max-width:540px){header{gap:4px;padding:5px}header b{font-size:16px}header button,#restart,#rest{font-size:13px;padding:8px 6px}}

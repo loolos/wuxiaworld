@@ -97,3 +97,48 @@ test('再访按原脚本选择战斗与奖励',()=>{
     assert.equal(script.next(false).value.line,id===5?21:7)
   }
 })
+
+test('阎基伏击胜负分支与刀谱获取',()=>{
+  for(const won of [false,true]){
+    const slots=structuredClone(data.yan)
+    const bag=new Map()
+    const script=run(events[20],slots[0],bag,slots)
+    for(let i=53;i<=59;i++) assert.equal(script.next().value.line,i)
+    assert.equal(script.next().value.battle,1)
+    if(!won){
+      assert.ok(script.next(false).value.defeat)
+      continue
+    }
+    assert.equal(script.next(true).value.line,60)
+    Array.from(script)
+    assert.equal(slots[0].triggers.路过,undefined)
+    const chest=slots.find(s=>s.slot===2)
+    Array.from(run(events[22],chest,bag,slots))
+    assert.equal(bag.get(133),1)
+    assert.equal(chest.triggers.空格,undefined)
+  }
+})
+test('交还缺页后可暂缓邀请，已打开的木箱不刷新',()=>{
+  const slots=structuredClone(scene.slots)
+  const bag=new Map([[133,1]])
+  const team=[]
+  Array.from(run(events[13],slots[2],bag))
+  Array.from(run(events[10],slots[0],bag,slots,undefined,team))
+  assert.ok(bag.has(133))
+  const script=run(events[10],slots[0],bag,slots,undefined,team,133)
+  for(let i=24;i<=28;i++) assert.equal(script.next().value.line,i)
+  assert.equal(script.next().value.morality,2)
+  assert.ok(script.next().value.invite)
+  assert.ok(script.next(false).done)
+  assert.equal(slots[0].triggers.空格,11)
+  assert.equal(slots[2].triggers.空格,undefined)
+  assert.equal(slots[3].triggers.空格,834)
+  assert.ok(!bag.has(133))
+  const again=run(events[11],slots[0],bag,slots,undefined,team)
+  again.next()
+  assert.ok(again.next().value.invite)
+  again.next(true)
+  Array.from(again)
+  assert.deepEqual(team,[1])
+  assert.equal(slots[0].triggers.空格,undefined)
+})

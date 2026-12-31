@@ -8,7 +8,7 @@ export function canMove(p:Point,slots:Slot[]){
   return p.x>=2 && p.y>=2 && p.x<=60 && p.y<=60 &&
     !slots.some(s=>s.block===1 && !distance(p,s))
 }
-export function* run(script:Instruction[],source:Slot,bag:Map<number,number>,slots=[source],hero={fame:0}):Generator<{line?:number,face?:number,morality?:number,ask?:boolean,battle?:number},void,boolean|undefined>{
+export function* run(script:Instruction[],source:Slot,bag:Map<number,number>,slots=[source],hero={fame:0},team:number[]=[],used?:number):Generator<{line?:number,face?:number,morality?:number,invite?:boolean,defeat?:boolean,ask?:boolean,battle?:number},void,boolean|undefined>{
   let skip=0
   for(const {op,args} of script){
     // Script jumps count 16-bit words, including each opcode.
@@ -35,7 +35,23 @@ export function* run(script:Instruction[],source:Slot,bag:Map<number,number>,slo
         if(args[12]!==-2) slot.y=args[12]
         break
       }
-      case 2: case 32: bag.set(a,(bag.get(a)??0)+b); break
+      case 2: case 32:{
+        const n=(bag.get(a)??0)+b
+        if(n>0) bag.set(a,n)
+        else bag.delete(a)
+        break
+      }
+      case 4: skip=used===a && bag.has(a)?b:args[2]; break
+      case 9: skip=(yield {invite:true})?a:b; break
+      case 10: if(!team.includes(a)) team.push(a); break
+      case 20: skip=team.length>=5?a:b; break
+      case 55:{
+        const trigger=slots.find(s=>s.slot===a)?.triggers.空格??-1
+        skip=trigger===b?args[2]:args[3]
+        break
+      }
+      case 14: case 22: case 27: break // Static scene, no cutscene animation yet.
+      case 15: yield {defeat:true}; return
       case 37: yield {morality:a}; break
       case 5: skip=(yield {ask:true})?a:b; break
       case 6: skip=(yield {battle:a})?b:args[2]; break

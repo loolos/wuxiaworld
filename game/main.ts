@@ -8,6 +8,7 @@ declare const GAME:{
   npc:string
   frames:Record<string,{url:string,xoff:number,yoff:number}>
   events:Record<number,Instruction[]>
+  yan:Slot[]
   scene:{slots:Slot[]}
   talk:string[]
   items:string[]
@@ -27,7 +28,16 @@ async function load(id:string,url:string){
 }
 const hero=GAME.people[0]
 const rest=document.querySelector<HTMLButtonElement>('#rest')!
-const slots=GAME.scene.slots
+const travel=document.querySelector<HTMLButtonElement>('#travel')!
+const invite=document.querySelector<HTMLDialogElement>('#invite')!
+const home=GAME.scene.slots
+const team:number[]=[]
+let slots=home
+const away=()=>slots!==home
+const ambush=()=>GAME.yan[0].triggers.路过===20
+function script(id:number,slot:Slot,used?:number){
+  return run(GAME.events[id],slot,bag,slots,hero,team,used)
+}
 const bag=new Map<number,number>()
 const player={x:24,y:20}
 let direction=3,step=0,moralityChange=0
@@ -42,7 +52,7 @@ function draw(){
   canvas.width=Math.round(canvas.clientWidth/zoom)
   canvas.height=Math.round(canvas.clientHeight/zoom)
   ctx.translate(Math.floor(canvas.width/2)-center.x,Math.floor(canvas.height/2)-center.y)
-  ctx.drawImage(frames.get('map')!,0,0)
+  ctx.drawImage(frames.get(away()?'yan':'map')!,0,0)
   if(goal){
     const {x,y}=project(goal)
     ctx.beginPath()
@@ -63,7 +73,7 @@ function draw(){
     const id=String(2501+7*direction+step)
     if('slot' in actor){
       // The stitched scene already includes Hu Fei and the two chests.
-      if(actor.slot===1) continue
+      if(away()?actor.slot===0 || actor.x<0:actor.slot===1) continue
       const isHu=actor.slot===0
       const top=y-(isHu?76:33)
       ctx.fillStyle='#213131'
@@ -71,32 +81,39 @@ function draw(){
       ctx.fillStyle='#ffdfa1'
       ctx.textAlign='center'
       ctx.font='11px serif'
-      ctx.fillText(isHu?GAME.npc:actor.anim[0]===2468?'已取':'木箱',x,top+11)
+      ctx.fillText(isHu?(team.length?'同行':GAME.npc):actor.triggers.空格===undefined?'已取':away()&&actor.slot===2?'刀谱':'木箱',x,top+11)
       continue
     }
     const {xoff,yoff}=GAME.frames[id]
     ctx.drawImage(frames.get(id)!,x-xoff,y-yoff)
   }
   document.querySelector('#pos')!.textContent=player.x+' · '+player.y
-  document.querySelector('#bag')!.textContent=[...bag].map(([i,n])=>GAME.items[i]+' × '+n).join('　')
+  document.querySelector('#place')!.textContent=away()?'阎基居':'胡斐居'
+  canvas.setAttribute('aria-label',away()?'阎基居地图':'胡斐居雪地地图')
+  document.querySelector('#bag')!.textContent=(team.length?'同行 · 胡斐　':'')+[...bag].map(([i,n])=>GAME.items[i]+' × '+n).join('　')
 }
 const saveKey='wuxiaworld.hufei.v1'
 function save(){
   if(event) return
   try{
-    localStorage.setItem(saveKey,JSON.stringify({player,slots,hero,bag:[...bag],moralityChange}))
+    localStorage.setItem(saveKey,JSON.stringify({player,slots:home,yan:GAME.yan,away:away(),team,hero,bag:[...bag],moralityChange}))
   }catch{rest.title='本地存储不可用，进度仅在此页面保留'}
 }
 function restore(){
   try{
     const data=JSON.parse(localStorage.getItem(saveKey)??'null')
     if(!data || !Array.isArray(data.slots) || data.slots.length!==slots.length ||
-      !Number.isInteger(data.player.x)||!Number.isInteger(data.player.y)||!canMove(data.player,data.slots)) return
+      !Number.isInteger(data.player.x)||!Number.isInteger(data.player.y)||!canMove(data.player,data.away?data.yan:data.slots)) return
     const savedBag=new Map<number,number>(data.bag)
     for(const [id,n] of savedBag) bag.set(id,n)
     Object.assign(player,data.player)
     Object.assign(hero,data.hero)
     slots.splice(0,slots.length,...data.slots)
+    if(data.yan?.length===GAME.yan.length){
+      GAME.yan.splice(0,GAME.yan.length,...data.yan)
+      if(data.away) slots=GAME.yan
+    }
+    if(data.team?.includes(1)) team.push(1)
     moralityChange=data.moralityChange
   }catch{rest.title='未能读取存档'}
 }
@@ -107,10 +124,26 @@ function restart(){
 }
 function promptUser(){
   save()
-  rest.textContent=[3,4].includes(slots[0].triggers.空格)?'再访':'歇息'
+  travel.hidden=home[0].triggers.空格===1
+  travel.textContent=away()?'回胡斐居':'去阎基居'
+  travel.disabled=!!team.length
+  rest.textContent=!away() && [3,4].includes(slots[0].triggers.空格)?'再访':'歇息'
   face.hidden=true
   output.textContent=''
   const target=nearby()
+  if(away()){
+    title.textContent=target?(target.slot===2?'取两页刀法':'打开木箱'):
+      bag.has(133)?'已得刀谱 · 回胡斐居交还':'靠近刀谱（20, 18）'
+    return
+  }
+  if(target?.slot===0 && bag.has(133)){
+    title.textContent='交还两页刀法'
+    return
+  }
+  if(team.length && !target){
+    title.textContent='胡斐已入队 · 刀谱归还'
+    return
+  }
   title.textContent=target ? (target.slot===0?'与'+GAME.npc+'交谈':'打开木箱') :
     '靠近'+GAME.npc+'　'+(player.x>24?'↖':player.x<24?'↘':'')+(player.y>19?'↗':player.y<19?'↙':'')
 }
@@ -142,7 +175,8 @@ function interact(answer?:boolean){
   if(!event){
     const target=nearby()
     if(!target) return
-    event=run(GAME.events[target.triggers.空格],target,bag,slots,hero)
+    const give=!away() && target.slot===0 && bag.has(133)
+    event=give?script(target.triggers.物品,target,133):script(target.triggers.空格,target)
   }
   const result=event.next(answer)
   draw()
@@ -157,11 +191,24 @@ function interact(answer?:boolean){
   if(msg.line!==undefined){
     face.src=GAME.frames['face'+msg.face].url
     face.hidden=false
-    title.textContent=msg.face?GAME.npc:'我'
+    title.textContent=msg.face?GAME.people[msg.face].name:'我'
     output.textContent=GAME.talk[msg.line]
+  }else if(msg.defeat){
+    event=undefined
+    slots=home
+    Object.assign(player,{x:24,y:20})
+    hero.life=hero.max_life
+    hero.inner=hero.max_inner
+    draw()
+    promptUser()
+    output.textContent='败退胡斐居，休整后可再战。'
+  }else if(msg.invite){
+    invite.returnValue='no'
+    invite.onclose=()=>interact(invite.returnValue==='yes')
+    invite.showModal()
   }else if(msg.morality!==undefined){
     moralityChange+=msg.morality
-    title.textContent='已收入行囊'
+    title.textContent=msg.morality<0?'已收入行囊':team.length?'胡斐已入队':'刀谱已归还'
     output.textContent='本场景道德变化 '+moralityChange
   }else if(msg.ask){
     challenge(hero,GAME.people[1],frames,interact)
@@ -171,6 +218,10 @@ function interact(answer?:boolean){
     fight(duel,frames,won=>{
       if(duel.herbs) bag.set(11,duel.herbs)
       else bag.delete(11)
+      if(!won && away()){
+        // Restore the ambush trigger for a retry instead of ending the save.
+        GAME.yan[0].triggers.路过=20
+      }
       interact(won)
     })
   }
@@ -196,7 +247,7 @@ function move(index:number){
 }
 async function start(){
   title.textContent='正在载入雪山…'
-  await Promise.all([load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
+  await Promise.all([load('yan',new URL('../maps/scenes/scene_050.png',import.meta.url).href),load('map',new URL('../maps/scenes/scene_000.png',import.meta.url).href),
     ...Object.entries(GAME.frames).map(([id,f])=>load(id,f.url))])
   restore()
   draw()
@@ -208,6 +259,17 @@ async function start(){
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(button=>{
     button.onclick=()=>{stopWalking();move(keys.indexOf(button.dataset.key!))}
   })
+  travel.onclick=()=>{
+    if(event) return
+    stopWalking()
+    slots=away()?home:GAME.yan
+    Object.assign(player,away()?{x:20,y:19}:{x:24,y:20})
+    draw()
+    if(away() && ambush()){
+      event=script(20,slots[0])
+      interact()
+    }else promptUser()
+  }
   rest.onclick=()=>{
     if(event) return
     stopWalking()

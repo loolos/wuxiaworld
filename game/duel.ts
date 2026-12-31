@@ -24,6 +24,8 @@ function button(label:string,act:()=>void,disabled=false){
   choices.append(el)
 }
 export function challenge(hero:Fighter,enemy:Fighter,frames:Map<string,HTMLImageElement>,resume:(yes:boolean)=>void){
+  dialog.classList.remove('yan')
+  dialog.setAttribute('aria-label','胡斐切磋')
   showStats('hero',hero)
   showStats('enemy',enemy)
   sprites.forEach((s,i)=>s.src=frames.get('fight'+i+'-0')!.src)
@@ -39,6 +41,13 @@ export function challenge(hero:Fighter,enemy:Fighter,frames:Map<string,HTMLImage
 }
 export function fight(duel:Duel,frames:Map<string,HTMLImageElement>,resume:(won:boolean)=>void){
   const {hero,enemy}=duel
+  const yan=enemy.name==='閻基'
+  const frame=(actor:number,i:number)=>frames.get('fight'+(actor && yan?4:actor)+'-'+i)!.src
+  dialog.setAttribute('aria-label','迎战'+enemy.name)
+  dialog.classList.toggle('yan',yan)
+  sprites[0].alt=hero.name
+  sprites[1].alt=enemy.name
+  sprites.forEach((s,i)=>s.src=frame(i,0))
   function render(){
     showStats('hero',hero)
     showStats('enemy',enemy)
@@ -65,10 +74,10 @@ export function fight(duel:Duel,frames:Map<string,HTMLImageElement>,resume:(won:
       const dx=(actor?-1:1)*dialog.clientWidth*.17
       sprite.animate([{transform:'none'},{transform:'translateX('+dx+'px)'},{transform:'none'}],360)
       for(let i=0;i<10;i++){
-        sprite.src=frames.get('fight'+actor+'-'+i)!.src
+        sprite.src=frame(actor,i)
         await pause(36)
       }
-      sprite.src=frames.get('fight'+actor+'-0')!.src
+      sprite.src=frame(actor,0)
     }
     render()
   }
