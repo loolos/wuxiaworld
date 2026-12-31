@@ -18,11 +18,13 @@ function person(p){
   out.anim=seq(5).map(i=>p['anim_frames_'+i])
   return out
 }
-/** Where people arrive on foot and the cells that lead outside. */
+/** Where people arrive on foot, the cells that lead outside, and the main-map gates. */
 function door(s){
-  if(!s) return {entry:{x:-1,y:-1},exits:[]}
+  if(!s) return {entry:{x:-1,y:-1},exits:[],gates:[]}
   const cells=new Map(seq(3).map(i=>[s['exit_x'+i]+','+s['exit_y'+i],{x:s['exit_x'+i],y:s['exit_y'+i]}]))
-  return {entry:{x:s.in_x,y:s.in_y},exits:[...cells.values()].filter(p=>p.x>0&&p.y>0)}
+  // entry_x1/y1 and entry_x2/y2 are main-map coordinates; the two may be the same cell.
+  const gates=new Map([[s.entry_x1,s.entry_y1],[s.entry_x2,s.entry_y2]].filter(([x,y])=>x>0&&y>0).map(([x,y])=>[x+','+y,{x,y}]))
+  return {entry:{x:s.in_x,y:s.in_y},exits:[...cells.values()].filter(p=>p.x>0&&p.y>0),gates:[...gates.values()]}
 }
 export function loadData(){
   const report=json('sprites/report.json')

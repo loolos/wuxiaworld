@@ -1,0 +1,89 @@
+import {route} from './nav.ts'
+import type {GameData,Point} from './types.ts'
+
+export const SIZE=480
+const CELLS=SIZE*SIZE
+const PLANE=CELLS*2
+/** Decompressed map.dat: earth, surface, building (u16 LE each) then flags (u8). */
+const RAW_BYTES=PLANE*3+CELLS
+const MIN=10,MAX=SIZE-10
+const DOORSTEP_OFFSETS=[[0,1],[1,0],[-1,0],[0,-1]] as const
+
+export type WorldMap={earth:Uint16Array,surface:Uint16Array,building:Uint16Array,flags:Uint8Array}
+
+/** Parse decompressed map.dat. Throws unless the length is exactly 1612800. */
+export function parseWorld(raw:ArrayBuffer):WorldMap{
+  if(raw.byteLength!==RAW_BYTES) throw new Error(`map.dat must decompress to ${RAW_BYTES} bytes, got ${raw.byteLength}`)
+  const view=new DataView(raw)
+  const plane=(offset:number)=>{
+    const out=new Uint16Array(CELLS)
+    for(let i=0;i<CELLS;i++) out[i]=view.getUint16(offset+i*2,true)
+    return out
+  }
+  return {
+    earth:plane(0),
+    surface:plane(PLANE),
+    building:plane(PLANE*2),
+    flags:new Uint8Array(raw.slice(PLANE*3,RAW_BYTES)),
+  }
+}
+
+const inside=(p:Point)=>p.x>=0&&p.x<SIZE&&p.y>=0&&p.y<SIZE
+const flagAt=(map:WorldMap,p:Point)=>inside(p)?map.flags[p.y*SIZE+p.x]:0
+
+export function isWater(map:WorldMap,p:Point):boolean{
+  return (flagAt(map,p)&2)!==0
+}
+
+/** Inside 10–470 and not blocked. Water counts as standable. */
+export function canStand(map:WorldMap,p:Point):boolean{
+  return p.x>=MIN&&p.x<=MAX&&p.y>=MIN&&p.y<=MAX&&(flagAt(map,p)&1)===0
+}
+
+const gateIndex=new WeakMap<GameData,Map<number,number>>()
+/** Scene number for the gate at p, if any. Cached per GameData. */
+export function gateAt(data:GameData,p:Point):number|undefined{
+  let index=gateIndex.get(data)
+  if(!index){
+    index=new Map<number,number>()
+    data.scenes.forEach((scene,sceneId)=>{
+      for(const gate of scene.gates) if(!index.has(gate.y*SIZE+gate.x)) index.set(gate.y*SIZE+gate.x,sceneId)
+    })
+    gateIndex.set(data,index)
+  }
+  return index.get(p.y*SIZE+p.x)
+}
+
+/**
+ * Where the player stands when leaving a scene: the first neighbour of
+ * entry1, then entry2, that is standable and not water; failing that,
+ * the first standable neighbour. Undefined when the scene has no gates.
+ */
+export function doorstep(map:WorldMap,data:GameData,scene:number):Point|undefined{
+  const gates=data.scenes[scene]?.gates??[]
+  for(const gate of gates){
+    for(const [dx,dy] of DOORSTEP_OFFSETS){
+      const next={x:gate.x+dx,y:gate.y+dy}
+      if(canStand(map,next)&&!isWater(map,next)) return next
+    }
+  }
+  for(const gate of gates){
+    for(const [dx,dy] of DOORSTEP_OFFSETS){
+      const next={x:gate.x+dx,y:gate.y+dy}
+      if(canStand(map,next)) return next
+    }
+  }
+  return undefined
+}
+
+/**
+ * Walk to the target as direction indexes. When the target is a gate the
+ * last step lands on the gate cell; other gates are never crossed.
+ */
+export function worldRoute(map:WorldMap,data:GameData,from:Point,to:Point,limit=Infinity):number[]{
+  // A gate is only standable as the final target; other gates block the way.
+  const free=(p:Point)=>p.x===to.x&&p.y===to.y
+    ? gateAt(data,p)!==undefined||canStand(map,p)
+    : gateAt(data,p)===undefined&&canStand(map,p)
+  return route(from,to,free,free(to)?0:1,limit)
+}

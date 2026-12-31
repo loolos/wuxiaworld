@@ -12,10 +12,11 @@ export function destination(origin:Point,dx:number,dy:number):Point{
   const clamp=(n:number)=>Math.max(2,Math.min(60,Math.round(n)))
   return {x:clamp(origin.x+dx/36+dy/18),y:clamp(origin.y-dx/36+dy/18)}
 }
-/** Shortest walk to within `radius` of the target, as direction indexes. */
-export function route(start:Point,target:Point,free:(p:Point)=>boolean,radius=free(target)?0:1){
+/** Shortest walk to within `radius` of the target, as direction indexes. Cells farther than `limit` from the start are skipped. */
+export function route(start:Point,target:Point,free:(p:Point)=>boolean,radius=free(target)?0:1,limit=Infinity){
   const queue=[start]
-  const seen=new Set([start.x*64+start.y])
+  // 1000 keeps the key unique for coordinates up to 999, unlike the old 64 for the 480-wide main map.
+  const seen=new Set([start.x*1000+start.y])
   const parent=new Map<Point,[Point,number]>()
   for(const p of queue){
     if(distance(p,target)<=radius){
@@ -30,7 +31,8 @@ export function route(start:Point,target:Point,free:(p:Point)=>boolean,radius=fr
     }
     directions.forEach(([dx,dy],index)=>{
       const next={x:p.x+dx,y:p.y+dy}
-      const key=next.x*64+next.y
+      if(distance(start,next)>limit) return
+      const key=next.x*1000+next.y
       if(seen.has(key)||!free(next)) return
       seen.add(key)
       queue.push(next)
