@@ -46,11 +46,24 @@ export function replayVisits(state:State,data:GameData,chapter:number){
   }
 }
 
+/** Current target scene. Undefined when there is no target. */
+export function target(state:State,data:GameData):number|undefined{
+  if(!state.team.includes(HU)){
+    const talk=slotsOf(state,data,0)[0].triggers.空格
+    if(talk===1||talk===11||state.bag.has(133)) return 0
+    return 50
+  }
+  if(state.chapter<visits.length) return visits[state.chapter].scene
+  return state.bag.has(145)?undefined:5
+}
 export type Trip={label:string,scene:number,at:Point}
 /** Places the player can walk to right now. A world map can replace this list later. */
 export function trips(state:State,data:GameData):Trip[]{
   const home={label:'回胡斐居',scene:0,at:start.player}
-  if(state.scene!==0) return [home]
+  if(state.world){
+    // On the main map the scene no longer pins the player to home.
+    if(target(state,data)===0) return [home]
+  }else if(state.scene!==0) return [home]
   const talked=slotsOf(state,data,0)[0].triggers.空格!==1
   if(!state.team.includes(HU)) return talked?[{label:'去阎基居',scene:50,at:{x:20,y:19}}]:[]
   if(state.chapter<visits.length) return []

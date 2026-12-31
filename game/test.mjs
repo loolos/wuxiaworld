@@ -11,7 +11,8 @@ import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core
 import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
 import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
-import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,trips,visits} from './content/story.ts'
+import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {enter} from './content/places.ts'
 
 const data=loadData()
 const playable=JSON.parse(readFileSync(new URL('./content/playable.json',import.meta.url)))
@@ -568,6 +569,75 @@ test('更新后回到同一句对白，脚本变化时退回存档',()=>{
     const changed={...data,events:{...data.events,[where.event]:[[1,999,0],[7]]}}
     assert.equal(unpack(text,changed,(s,t)=>run({state:s,data:changed,scene:s.scene,slot:t.slot},t.event)),undefined)
   }
+})
+test('地点规则标准答案表',()=>{
+  const sceneEntry=n=>({kind:'scene',scene:n})
+  const closed=text=>({kind:'closed',text})
+  const visitEntry={kind:'visit'}
+  const unopened=closed('此处尚未开放')
+  const to=n=>closed('此刻应前往'+data.scenes[n].name)
+  const idle=closed('此处暂时无事')
+  const chapter=n=>()=>{const s=withHu();replayVisits(s,data,n);return s}
+  const talked=()=>{
+    const s=newGame()
+    play(event(s,1,0))
+    return s
+  }
+  const withManual=()=>{
+    const s=talked()
+    s.scene=50
+    play(event(s,20,0))
+    play(event(s,22,2))
+    return s
+  }
+  const rows=[
+    {name:'新游戏',make:()=>newGame(),
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:to(0),1:unopened},target:0,trips:[0]},
+    {name:'说过话',make:talked,
+     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:sceneEntry(50),1:unopened},target:50,trips:[50]},
+    {name:'已得刀谱',make:withManual,
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened},target:0,trips:[0]},
+    {name:'已还刀谱，婉拒同行',make:()=>{
+       const s=withManual()
+       s.scene=0
+       play(event(s,10,0,{used:133}),()=>false)
+       return s},
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened},target:0,trips:[0]},
+    {name:'chapter 0',make:chapter(0),
+     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:visitEntry,1:unopened},target:50,trips:[]},
+    {name:'chapter 1',make:chapter(1),
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+    {name:'chapter 2',make:chapter(2),
+     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened},target:49,trips:[]},
+    {name:'chapter 3',make:chapter(3),
+     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened},target:49,trips:[]},
+    {name:'chapter 4',make:chapter(4),
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+    {name:'chapter 5',make:chapter(5),
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+    {name:'chapter 4，去掉 137',make:()=>{const s=withHu();replayVisits(s,data,4);s.bag.delete(137);return s},
+     entries:{0:sceneEntry(0),5:to(24),24:closed('还缺'+data.items[137]),49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+    {name:'chapter 6',make:chapter(6),
+     entries:{0:sceneEntry(0),5:sceneEntry(5),24:to(5),49:to(5),50:to(5),1:unopened},target:5,trips:[5]},
+    {name:'chapter 6，有 145',make:()=>{const s=withHu();replayVisits(s,data,6);s.bag.set(145,1);return s},
+     entries:{0:sceneEntry(0),5:sceneEntry(5),24:idle,49:idle,50:idle,1:unopened},target:undefined,trips:[5]},
+  ]
+  for(const row of rows){
+    for(const [sceneText,expected] of Object.entries(row.entries))
+      assert.deepEqual(enter(row.make(),data,+sceneText),expected,row.name+' 进入场景 '+sceneText)
+    assert.equal(target(row.make(),data),row.target,row.name+' 的 target')
+    // On the main map the result must not depend on the last scene left.
+    for(const lastScene of [0,50]){
+      const s=row.make()
+      s.world={x:84,y:93}
+      s.scene=lastScene
+      assert.deepEqual(trips(s,data).map(t=>t.scene),row.trips,row.name+' 在大地图上（最后场景 '+lastScene+'）的 trips')
+    }
+  }
+})
+test('不在大地图上时场景 50 和 5 仍只能回胡斐居',()=>{
+  for(const scene of [50,5])
+    assert.deepEqual(trips(at(scene,20,19),data).map(t=>t.scene),[0])
 })
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)

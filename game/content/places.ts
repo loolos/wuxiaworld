@@ -1,0 +1,23 @@
+import {slotsOf,type State} from '../core/state.ts'
+import type {GameData} from '../core/types'
+import {HU,ready,target,visits} from './story.ts'
+
+export type Entry=
+  | {kind:'scene',scene:number} // walk into the scene
+  | {kind:'visit'}              // trigger visits[state.chapter]
+  | {kind:'closed',text:string} // show a hint instead
+
+/** What happens when the player walks into a scene now. First match wins. */
+export function enter(state:State,data:GameData,scene:number):Entry{
+  if(scene===0) return {kind:'scene',scene}
+  // The visit check comes before the Yan Ji entry: the first visit happens there.
+  if(state.team.includes(HU)&&visits[state.chapter]?.scene===scene&&ready(state.chapter,state.bag)) return {kind:'visit'}
+  if(scene===50&&slotsOf(state,data,0)[0].triggers.空格!==1&&!state.team.includes(HU)) return {kind:'scene',scene}
+  if(scene===5&&state.team.includes(HU)&&state.chapter===visits.length) return {kind:'scene',scene}
+  if(![5,24,49,50].includes(scene)) return {kind:'closed',text:'此处尚未开放'}
+  const visit=visits[state.chapter]
+  if(target(state,data)===scene&&visit?.item&&!state.bag.has(visit.item)) return {kind:'closed',text:'还缺'+data.items[visit.item]}
+  const goal=target(state,data)
+  if(goal!==undefined) return {kind:'closed',text:'此刻应前往'+data.scenes[goal].name}
+  return {kind:'closed',text:'此处暂时无事'}
+}
