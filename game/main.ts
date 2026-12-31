@@ -1,7 +1,7 @@
 import {visits,visitSlots,ready,recover} from './story'
 import {Duel,settle,type Fighter} from './battle'
 import {challenge,fight} from './duel'
-import {walkFrame,destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
+import {chestAt,walkFrame,destination,directions,route,canMove,distance,run,type Point,type Slot,type Instruction} from './engine'
 
 declare const GAME:{
   locations:Record<string,Slot[]>
@@ -73,7 +73,7 @@ function finishVisit(){
   draw()
 }
 let event:ReturnType<typeof run>|undefined
-const project=({x,y}:Point)=>({x:1008+18*(x-y),y:9*(x+y)+13})
+const project=({x,y}:Point)=>({x:(away()?963:1008)+18*(x-y),y:9*(x+y)+(away()?-10:13)})
 function nearby(){
   return slots.find(s=>s.triggers.空格!==undefined && distance(player,s)<=1)
 }
@@ -201,16 +201,43 @@ function walkTo(e:MouseEvent){
   const rect=canvas.getBoundingClientRect()
   const dx=(e.clientX-rect.left)*canvas.width/rect.width-Math.floor(canvas.width/2)
   const dy=(e.clientY-rect.top)*canvas.height/rect.height-Math.floor(canvas.height/2)
-  goal=destination(player,dx,dy)
-  const path=route(player,goal,slots)
+  const center=project(player)
+  const chest=chestAt({x:center.x+dx,y:center.y+dy},slots,project)
+  if(chest && chest.triggers.空格===undefined){
+    draw()
+    promptUser()
+    output.textContent='这里已经取过了'
+    return
+  }
+  goal=chest??destination(player,dx,dy)
+  const path=route(player,goal,slots,chest?1:undefined)
   function advance(){
     const index=path.shift()
     if(!path.length) goal=undefined
-    if(index===undefined){draw();return}
-    move(index)
-    if(goal && !event) timer=window.setTimeout(advance,110)
+    if(index!==undefined) move(index)
+    else draw()
+    if(event) return
+    if(goal) timer=window.setTimeout(advance,110)
+    else if(chest && distance(player,chest)<=1) collect(chest)
   }
   advance()
+}
+// Chest scripts only change slots, inventory and morality. Finish and save
+// the whole pickup immediately, without requiring another tap to dismiss it.
+function collect(chest:Slot){
+  const id=chest.triggers.空格
+  if(id===undefined) return
+  const before=new Map(bag)
+  let change=0
+  for(const msg of script(id,chest)) change+=msg.morality??0
+  moralityChange+=change
+  draw()
+  promptUser()
+  const loot=[...bag].flatMap(([i,n])=>{
+    const added=n-(before.get(i)??0)
+    return added>0?[GAME.items[i]+' × '+added]:[]
+  })
+  output.textContent='获得 '+loot.join('、')+(change?'　品德 '+change:'')
 }
 function interact(answer?:boolean){
   if(goal){stopWalking();draw()}
@@ -220,6 +247,7 @@ function interact(answer?:boolean){
       if(team.length) startVisit()
       return
     }
+    if(target.slot>=2){collect(target);return}
     const give=!away() && target.slot===0 && bag.has(133)
     event=give?script(target.triggers.物品,target,133):script(target.triggers.空格,target)
   }
