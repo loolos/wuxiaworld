@@ -31,8 +31,12 @@ export function deserialize(text:string,data:GameData):State|undefined{
   if(raw?.version!==2||!data.scenes[raw.scene]||!Number.isInteger(raw.player?.x)||!Number.isInteger(raw.player?.y)) return
   const slots:State['slots']={}
   for(const [scene,changed] of Object.entries(raw.slots)) slots[+scene]=mergeSlots(data,+scene,changed as Slot[])
-  // Old saves predate the world fields: rebuild visited, drop bad coordinates.
-  const visited=Array.isArray(raw.visited)?raw.visited:(()=>{const v:number[]=[];for(const s of [0,raw.scene,...(raw.team?.includes(1)?[50]:[])]) if(!v.includes(s)) v.push(s);return v})()
+  // Always complete visited: keep valid entries, then add 0, the current
+  // scene, 50 when Hu Fei is along, and 5 when it has slot edits.
+  const isScene=(v:unknown):v is number=>Number.isInteger(v)&&(v as number)>=0&&(v as number)<data.scenes.length
+  const visited:number[]=[]
+  for(const s of [...(Array.isArray(raw.visited)?raw.visited:[]),0,raw.scene,...(raw.team?.includes(1)?[50]:[]),...(raw.slots&&'5' in raw.slots?[5]:[])])
+    if(isScene(s)&&!visited.includes(s)) visited.push(s)
   return {...raw,bag:new Map(raw.bag),slots,visited,
     world:validWorldPoint(raw.world)?raw.world:undefined,
     door:validWorldPoint(raw.door)?raw.door:undefined}
