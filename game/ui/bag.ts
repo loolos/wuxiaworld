@@ -1,4 +1,4 @@
-import {equip,refusal,take,trainNeed,unequip,userOf} from '../core/items'
+import {equip,label,refusal,take,trainNeed,unequip,userOf} from '../core/items'
 import {person,type State} from '../core/state'
 import type {GameData,Item} from '../core/types'
 import {itemPath,url} from './assets'
@@ -19,20 +19,18 @@ const teamTab=document.querySelector<HTMLButtonElement>('#pack-tab-team')!
 const bagPanel=document.querySelector<HTMLElement>('.pack-bag')!
 const teamPanel=document.querySelector<HTMLElement>('.pack-team')!
 
-const LABELS:Record<string,string>={attack:'攻击',defense:'防御',lightness:'轻功',poison_use:'用毒',medical:'医术',
-  antidote:'解毒',anti_poison:'抗毒',fist:'拳掌',sword:'御剑',knife:'耍刀',special_weapon:'特殊兵器',hidden_weapon:'暗器',
-  aptitude:'资质',max_inner:'内力上限',life:'生命',inner:'内力',max_life:'生命上限',poison:'中毒',
-  stamina:'体力',morality:'品德',wugong_common:'武学常识',poison_attack:'攻击带毒',double_strike:'左右互搏',hurt:'受伤'}
-const label=(field:string)=>LABELS[field]??field
 const EFFECT_ORDER=['max_life','max_inner','life','inner','stamina']
 /** Presentation only: the actual gains are decided by take()/train() in core/items.ts. */
 function formatChanges(add:Record<string,number>):string{
   const keys=[...EFFECT_ORDER.filter(k=>k in add),...Object.keys(add).filter(k=>!EFFECT_ORDER.includes(k))]
   return keys.map(k=>label(k)+' '+(add[k]>0?'+':'')+add[k]).join('、')
 }
-function formatNeed(need:Record<string,number>):string{
-  return Object.entries(need).map(([field,value])=>
-    field==='aptitude'&&value<0?label(field)+' 不超过 '+Math.abs(value):label(field)+' '+value+' 以上').join('、')
+function formatNeed(item:Item,data:GameData):string{
+  const parts=Object.entries(item.need).map(([field,value])=>
+    field==='aptitude'&&value<0?label(field)+' 不超过 '+Math.abs(value):label(field)+' '+value+' 以上')
+  if(item.nature<2) parts.push('内力'+(item.nature?'阳':'阴')+'性或调和')
+  if(item.only>=0) parts.unshift('限'+data.people[item.only].name)
+  return parts.join('、')||'无'
 }
 
 let host:BagHost|undefined
@@ -173,12 +171,19 @@ function renderDetail(itemId:number,count:number){
     effect.textContent='练成：'+(parts.join('，')||'无')
     detail.append(effect)
     const need=document.createElement('p')
-    need.textContent='条件：'+(Object.keys(item.need).length?formatNeed(item.need):'无')
+    need.textContent='条件：'+formatNeed(item,host!.data)
     detail.append(need)
     const actions=document.createElement('div')
     actions.className='pack-actions'
     const doEquip=(id:number)=>{
-      if(equip(host!.state,host!.data,id,itemId)){dangerFor=undefined;host!.onChange();renderBag()}
+      const p=person(host!.state,host!.data,id),points=p.train_points
+      if(equip(host!.state,host!.data,id,itemId)){
+        dangerFor=undefined
+        // Saved-up points are spent at once.
+        if(p.train_points<points) host!.notify(p.name+' 练成 '+item.name)
+        host!.onChange()
+        renderBag()
+      }
       else host!.notify(refusal(host!.state,host!.data,id,itemId)??'不能修炼')
     }
     for(const id of members()){
@@ -195,8 +200,8 @@ function renderDetail(itemId:number,count:number){
         row.className='pack-member'
         const warning=document.createElement('p')
         warning.className='pack-reason'
-        warning.textContent='装备后性别将变为 2（自宫），修炼后不可生育。确定要装备吗？'
-        const confirm=makeButton('确认装备',!host!.canOperate(),()=>doEquip(id))
+        warning.textContent='修炼此功必先自宫，停止修炼也无法恢复。确定要修炼吗？'
+        const confirm=makeButton('确认修炼',!host!.canOperate(),()=>doEquip(id))
         const cancel=makeButton('取消',false,()=>{dangerFor=undefined;renderBag()})
         row.append(warning,confirm,cancel)
         actions.append(row)

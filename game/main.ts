@@ -73,7 +73,7 @@ function draw(){
   const bagParts=['行囊 ›']
   if(state.team.length) bagParts.push('同行 · '+state.team.map(id=>person(state,data,id).name).join('、'))
   if(state.bag.size) bagParts.push([...state.bag].map(([i,n])=>data.items[i].name+' × '+n).join('　'))
-  $('#bag').textContent=bagParts.join('　')
+  $('#bag span').textContent=bagParts.join('　')
 }
 /** Set once the page is about to reload. Hiding the page saves, which would undo a restart. */
 let closing=false
@@ -418,6 +418,7 @@ async function go(){
 /** The minimap shows everywhere; teleporting needs the world and no running script. */
 function openMap(){
   if(busy) return
+  stopWalking()
   openMinimap({state,data,goal:target(state,data),canTeleport:!script&&talked(state,data),
     onTeleport:scene=>void guard(teleport(scene)),
     // A running dialogue keeps its line.
@@ -425,6 +426,7 @@ function openMap(){
 }
 /** The pack can be browsed while a script runs; its action buttons stay disabled then. */
 function openPack(){
+  stopWalking()
   openBag({state,data,canOperate:()=>!script&&!busy&&!visit,
     onChange:()=>{save();draw()},
     onLeave:id=>{const event=farewell[id];if(event!==undefined) begin(event,0)},
@@ -467,6 +469,8 @@ const notice=$('#notice')
 let noticeTimer:number
 let lastCheck=0
 function notify(text:string){
+  // An open dialog covers everything outside it.
+  ;(document.querySelector('dialog[open]')??canvas.parentElement!).append(notice)
   notice.textContent=text
   notice.hidden=false
   clearTimeout(noticeTimer)

@@ -32,9 +32,10 @@ export function drawTeam(container:HTMLElement,{state,data,canOperate,onLeave}:T
       const stats=document.createElement('p')
       const gear=gearOf(p,data.items)
       const shown=(base:number,bonus:number)=>bonus?base+' +'+bonus:String(base)
-      stats.textContent='生命 '+p.life+'/'+p.max_life+'　内力 '+p.inner+'/'+p.max_inner+'　体力 '+p.stamina+
-        '　攻击 '+shown(p.attack,gear.attack)+'　防御 '+shown(p.defense,gear.defense)+'　轻功 '+shown(p.lightness,gear.lightness)+
-        '　资质 '+p.aptitude
+      stats.className='team-stats'
+      for(const text of ['生命 '+p.life+'/'+p.max_life,'内力 '+p.inner+'/'+p.max_inner,'体力 '+p.stamina,
+        '攻击 '+shown(p.attack,gear.attack),'防御 '+shown(p.defense,gear.defense),'轻功 '+shown(p.lightness,gear.lightness),
+        '资质 '+p.aptitude]) stats.append(Object.assign(document.createElement('span'),{textContent:text}))
       const skills=document.createElement('p')
       skills.textContent=p.skills.length
         ?'武功：'+p.skills.map(([skill,points])=>data.skills[skill].name+' '+(Math.floor(points/100)+1)+' 级').join('、')

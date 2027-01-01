@@ -11,7 +11,9 @@ button:hover{background:#324440}
 section{position:relative;box-shadow:0 12px 40px #0005;border:2px solid #af9267}
 canvas{display:block;width:100%;height:min(68svh,630px);image-rendering:pixelated}
 aside,#bag{position:absolute;top:14px;left:14px}
-#bag{left:auto;right:14px;font-size:14px;text-align:left;min-height:44px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.4}
+#bag{left:auto;right:14px;font-size:14px;text-align:left;min-height:44px}
+/* Clamped inside the button, or a fourth line shows through its padding. */
+#bag span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.4}
 small{margin-left:10px}
 #action{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:95%;width:max-content;text-align:left;line-height:1.6}
 #action:has(img:not([hidden])){width:min(620px,95%);min-height:115px}
@@ -90,6 +92,7 @@ aside{pointer-events:none}
 header button{white-space:nowrap}
 #update.ready{background:#8a4b1c;border-color:#ffcb50;color:#fff}
 #notice{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:88%;padding:12px 18px;background:#152527f5;border:1px solid #ffcb50;text-align:center;pointer-events:none}
+dialog>#notice{top:auto;bottom:20px;transform:translateX(-50%)}
 #minimap{width:min(94vw,900px);height:min(90dvh,720px);max-width:100vw;max-height:100dvh;padding:0;color:#f6e8ce;background:#132427;border:1px solid #bc9964;flex-direction:column}
 /* Without [open] this would also show the closed dialog. */
 #minimap[open]{display:flex}
@@ -126,6 +129,7 @@ header button{white-space:nowrap}
 .pack-cell.selected{border-color:#eac58b;background:#324440}
 .pack-icon{width:40px;height:40px;image-rendering:pixelated}
 .pack-fallback{display:grid;place-items:center;width:40px;height:40px;font-size:20px;color:#eac58b}
+.pack-fallback[hidden],.pack-icon[hidden]{display:none}
 .pack-count{position:absolute;right:2px;bottom:2px;font-size:11px;color:#ffdfa1;text-shadow:0 1px 2px #000}
 .pack-user{position:absolute;left:2px;top:2px;width:16px;height:16px;display:grid;place-items:center;font-size:11px;color:#132427;background:#eac58b;border-radius:50%}
 .pack-detail{margin-top:14px;border-top:1px solid #bc9964;padding-top:10px}
@@ -141,6 +145,7 @@ header button{white-space:nowrap}
 .team-info{flex:1;min-width:0}
 .team-info h3{margin:0 0 6px;font-size:18px;color:#eac58b}
 .team-info p{margin:5px 0;line-height:1.5;overflow-wrap:anywhere}
+.team-stats{display:flex;flex-wrap:wrap;gap:0 14px}
 .team-side{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
 .team-side button{min-height:44px}
 .team-note{margin:0;font-size:12px;color:#b4c6bf;max-width:110px}
