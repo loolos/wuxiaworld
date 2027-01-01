@@ -90,7 +90,9 @@ aside,#bag{pointer-events:none}
 header button{white-space:nowrap}
 #update.ready{background:#8a4b1c;border-color:#ffcb50;color:#fff}
 #notice{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:88%;padding:12px 18px;background:#152527f5;border:1px solid #ffcb50;text-align:center;pointer-events:none}
-#minimap{width:min(94vw,900px);height:min(90dvh,720px);max-width:100vw;max-height:100dvh;padding:0;color:#f6e8ce;background:#132427;border:1px solid #bc9964;display:flex;flex-direction:column}
+#minimap{width:min(94vw,900px);height:min(90dvh,720px);max-width:100vw;max-height:100dvh;padding:0;color:#f6e8ce;background:#132427;border:1px solid #bc9964;flex-direction:column}
+/* Without [open] this would also show the closed dialog. */
+#minimap[open]{display:flex}
 #minimap::backdrop{background:#071013cb}
 .mm-head{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}
 .mm-head b{color:#eac58b;letter-spacing:.2em}
