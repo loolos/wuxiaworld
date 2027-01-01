@@ -9,14 +9,15 @@ import {checkpoint,person,slotsOf,visit as markVisited,type State} from './core/
 import type {Point,Slot} from './core/types'
 import {run,rest as restTeam,type Command,type Script,type Context} from './core/vm'
 import {canMove,distance,isExit,nearby,slotAt} from './core/world'
+import {animated} from './core/scene'
 import {canStand,doorstep} from './core/worldmap'
 import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,talked,target,trips,useText,visits,type Visit} from './content/story'
 import {views} from './content/scenes'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey'
 import {enter} from './content/places'
-import {facePath,loadAll,scenePath,url,warPath} from './ui/assets'
+import {facePath,loadAll,loadGrids,scenePath,url,warPath} from './ui/assets'
 import {choose,fight,fightImages} from './ui/duel'
-import {draw as drawScene,projector} from './ui/render'
+import {draw as drawScene,project} from './ui/render'
 import {hasUpdate} from './ui/update'
 import {loadWorld,type WorldAssets} from './ui/worldassets'
 import {worldMode} from './ui/worldmode'
@@ -83,7 +84,7 @@ function show(heading:string,text='',head?:number){
   if(head!==undefined) face.src=url(facePath(head))
 }
 async function sceneImages(scene:number){
-  await loadAll([scenePath(scene),...(views[scene].patches??[]).map(p=>p.file)])
+  await loadAll([scenePath(scene)])
 }
 
 // ---- idle: prompts, walking, picking a target ----
@@ -112,7 +113,7 @@ function prompt(){
   const item=usable(target)
   const label=labelOf(target)
   show(item!==undefined?useText[item]??'使用'+data.items[item]:
-    target.slot===0&&state.scene===0?'与胡斐交谈':isPickup(target)?'取'+(label??'物品'):'查看'+(label??'此处'))
+    label&&views[state.scene].people?.includes(target.slot)?'与'+label+'交谈':isPickup(target)?'取'+(label??'物品'):'查看'+(label??'此处'))
 }
 /** On the main map the prompt points at the current goal. */
 function compass(here:Point){
@@ -141,7 +142,9 @@ function move(index:number){
   clearTimeout(idleTimer)
   idleTimer=window.setTimeout(()=>{step=0;draw()},130)
   if(entered) begin(entered.triggers.路过!,entered.slot)
-  else if(moved && isExit(state,data,p)){stopWalking();void guard(leave())}
+  // A silent script on the gate cell is over by now and must not swallow the exit.
+  if(script||busy) return
+  if(moved && isExit(state,data,p)){stopWalking();void guard(leave())}
   else {draw();prompt()}
 }
 function walk(e:MouseEvent){
@@ -151,7 +154,6 @@ function walk(e:MouseEvent){
   const rect=canvas.getBoundingClientRect()
   const dx=(e.clientX-rect.left)*canvas.width/rect.width-Math.floor(canvas.width/2)
   const dy=(e.clientY-rect.top)*canvas.height/rect.height-Math.floor(canvas.height/2)
-  const project=projector(state.scene)
   const center=project(state.player)
   const objects=slotsOf(state,data).filter(s=>s.x>=0&&labelOf(s)&&!(state.scene===0&&s.slot===0))
   const target=targetAt({x:center.x+dx,y:center.y+dy},objects,project)
@@ -161,7 +163,7 @@ function walk(e:MouseEvent){
     return
   }
   const exit=target?undefined:targetAt({x:center.x+dx,y:center.y+dy},data.scenes[state.scene].exits,project)
-  goal=target??exit??destination(state.player,dx,dy)
+  goal=target??exit??destination(state.player,dx,dy+8.5)
   const path=route(state.player,goal,moveTo,target?1:undefined)
   if(!path.length && distance(state.player,goal)>1){
     goal=undefined
@@ -509,6 +511,7 @@ const keys=['d','s','a','w']
 const arrows=['arrowright','arrowdown','arrowleft','arrowup']
 async function init(){
   show('正在载入雪山…')
+  data.grids=await loadGrids()
   try{
     const saved=loadSave(localStorage,data,replayVisits)
     if(saved && views[saved.scene]) state=saved
@@ -528,7 +531,7 @@ async function init(){
   }
   if(!script && !state.world && !moveTo(state.player)){
     const p=[...Array(64*64).keys()].map(i=>({x:i%64,y:i>>6})).filter(moveTo)
-      .filter(p=>route(p,state.scene===0?start.player:{x:20,y:19},moveTo).length)
+      .filter(p=>route(p,data.scenes[state.scene].entry,moveTo).length)
       .sort((a,b)=>distance(a,state.player)-distance(b,state.player))[0]
     if(p) state.player=p
   }
@@ -540,6 +543,11 @@ async function init(){
   if(pending) present(pending)
   else prompt()
   new ResizeObserver(draw).observe(canvas)
+  // Figures move by themselves. Nothing is redrawn where nobody does.
+  setInterval(()=>{
+    if(document.hidden||busy||state.world&&!visit||document.querySelector('dialog[open]')) return
+    if(slotsOf(state,data,visit?.scene??state.scene).some(s=>s.x>0&&animated(s))) draw()
+  },120)
   canvas.addEventListener('click',walk)
   action.addEventListener('click',interact)
   $('#restart').addEventListener('click',restart)

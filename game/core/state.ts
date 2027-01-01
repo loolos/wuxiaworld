@@ -48,7 +48,7 @@ export function join(state:State,data:GameData,id:number){
   for(const [item,count] of p.items) give(state,item,count)
   p.items=[]
 }
-/** The export lists active slots only. Scripts also address the dormant ones. */
+/** The table leaves out slots without a place. Scripts may still address them. */
 export function initialSlots(data:GameData,scene:number):Slot[]{
   const known=new Map(data.scenes[scene]?.slots.map(s=>[s.slot,s]))
   return Array.from({length:SLOTS},(_,slot)=>structuredClone(known.get(slot))??

@@ -1,5 +1,6 @@
 import {fromScript} from './nav.ts'
 import {give,join,person,slotsOf,type State} from './state.ts'
+import {tileAt} from './world.ts'
 import type {GameData,Slot,Trigger} from './types'
 
 /** What a script asks the interface to do. Battles and questions resume with next(true|false). */
@@ -22,8 +23,8 @@ export type Context={
 }
 /** Presentation only: clearing, fades, camera moves, sprite animation, music. No state is lost. */
 export const cosmetic=new Set([0,8,13,14,24,25,27,44,66,67])
-/** Need systems that do not exist yet: tile swaps, maze, tournament, ending, travelling shop. */
-export const missing=new Set([38,57,58,62,64,65])
+/** Need systems that do not exist yet: maze, tournament, ending, travelling shop. */
+export const missing=new Set([57,58,62,64,65])
 const keys:Trigger[]=['空格','物品','路过']
 const MONEY=174
 
@@ -107,6 +108,12 @@ export function* run(ctx:Context,event:number):Script{
       }
       case 36: skip=who(0).sex===a?b:c; break
       case 37: who(0).morality=cap(who(0).morality+a,100); yield {type:'morality',delta:a}; break
+      case 38:{
+        const scene=sceneOf(a)
+        for(let y=0;y<64;y++) for(let x=0;x<64;x++)
+          if(tileAt(state,data,scene,b,x,y)===c) (state.tiles[scene]??={})[b+','+x+','+y]=d
+        break
+      }
       case 39: if(!state.opened.includes(a)) state.opened.push(a); break
       case 40: state.direction=fromScript[a]??state.direction; break
       case 41:{

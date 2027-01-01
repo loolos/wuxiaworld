@@ -17,9 +17,22 @@ export function serialize(state:State,data:GameData){
 }
 const ordered=({slot,x,y,block,triggers:t,anim}:Slot)=>[slot,x,y,block,t.空格??-1,t.物品??-1,t.路过??-1,anim]
 
+/** Figures that leave once a slot's event is over: [scene, slot of the event, figures].
+ *  Versions without the original slot table never saved that they had left. */
+const gone:[number,number,number[]][]=[[5,0,[1,2]],[5,6,[3,4,5]],[24,0,[2,3,4,5,6,7]],[50,0,[8]]]
 function mergeSlots(data:GameData,scene:number,changed:Slot[]){
   const list=initialSlots(data,scene)
-  for(const {slot,x,y,block,triggers,anim} of changed) if(list[slot]) list[slot]={slot,x,y,block,triggers,anim}
+  for(const {slot,x,y,block,triggers,anim} of changed){
+    const base=list[slot]
+    if(!base) continue
+    // Older versions did not know where dormant slots stand or what they look like.
+    const blank=x<0&&base.x>=0
+    list[slot]={slot,x:blank?base.x:x,y:blank?base.y:y,block,triggers,anim:blank?anim.map((v,i)=>v===-1?base.anim[i]:v):anim}
+  }
+  for(const [at,event,figures] of gone){
+    if(at!==scene||list[event].triggers.路过!==undefined) continue
+    for(const slot of figures) if(!changed.some(s=>s.slot===slot)) Object.assign(list[slot],{block:0,anim:[-1,-1,-1,0]})
+  }
   return list
 }
 /** Main-map coordinates live in 10–470; anything else is dropped, not fatal. */

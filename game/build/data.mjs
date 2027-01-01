@@ -1,6 +1,7 @@
 // Turns the decoded repository files into one compact data object plus the
 // list of images the playable content needs. Shared by Vite and the tests.
 import {readFileSync,readdirSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 
 const root=new URL('../../',import.meta.url)
 const read=path=>readFileSync(new URL(path,root),'utf8')
@@ -26,12 +27,25 @@ function door(s){
   const gates=new Map([[s.entry_x1,s.entry_y1],[s.entry_x2,s.entry_y2]].filter(([x,y])=>x>0&&y>0).map(([x,y])=>[x+','+y,{x,y}]))
   return {entry:{x:s.in_x,y:s.in_y},exits:[...cells.values()].filter(p=>p.x>0&&p.y>0),gates:[...gates.values()]}
 }
+const grid=name=>{
+  const raw=gunzipSync(readFileSync(new URL('maps/grids/'+name+'.dat',root)))
+  return new Int16Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))
+}
+/** The slots of one scene that hold anything, dormant ones included. */
+function slotTable(table,scene){
+  return Array.from({length:200},(_,slot)=>{
+    const [block,,space,item,step,current,last,first,delay,x,y]=table.subarray((scene*200+slot)*11,(scene*200+slot+1)*11)
+    const triggers={}
+    if(space>0) triggers.空格=space
+    if(item>0) triggers.物品=item
+    if(step>0) triggers.路过=step
+    return {slot,x,y,block,triggers,anim:[current,last,first,delay]}
+  }).filter(s=>s.x>0||s.y>0)
+}
 export function loadData(){
   const report=json('sprites/report.json')
-  const walk={}
+  const table=grid('slots')
   const doors=json('data/scene.json')
-  for(const file of readdirSync(new URL('../content/walk/',import.meta.url)))
-    if(file.endsWith('.txt')) walk[+file.slice(0,3)]=readFileSync(new URL('../content/walk/'+file,import.meta.url),'utf8').trim().split('\n')
   return {
     people:json('data/person.json').map(person),
     items:json('data/thing.json').map(t=>t.name),
@@ -40,20 +54,28 @@ export function loadData(){
       ours:seq(6).map(i=>Math.max(w['manual_'+i],w['auto_'+i])).filter(id=>id>=0),
       forced:w.auto_1>=0,
       enemies:seq(20).map(i=>w['enemy_'+i]).filter(id=>id>=0)})),
-    scenes:json('flow/scenes.json').map(s=>({name:s.name,...door(doors[s.scene]),slots:s.slots.map(({slot,x,y,block,triggers,anim})=>({slot,x,y,block,triggers,anim}))})),
+    scenes:json('flow/scenes.json').map(s=>({name:s.name,...door(doors[s.scene]),slots:slotTable(table,s.scene)})),
     events:Object.fromEntries(read('kdef/events.jsonl').trim().split('\n').map(line=>{
       const {event,instructions}=JSON.parse(line)
       return [event,instructions.map(({op,args})=>[op,...args])]
     })),
     talk:Object.fromEntries([...read('talk/talk.txt').matchAll(/^\[(\d+)\] (.*)$/gm)].map(m=>[m[1],m[2].replaceAll('*','')])),
     walkers:Object.fromEntries(report.MMAP.entries.filter(e=>e.slot>=2501&&e.slot<=2528).map(e=>[e.slot,[e.xoff,e.yoff]])),
-    walk
+    grids:grid('scenes')
   }
+}
+const atlasPath=id=>`game/content/scenes/scene_${pad(id,3)}.png`
+/** Tile tables of the playable scenes: {tiles:[[sx,sy,w,h,xoff,yoff]], index:{"picid>>1":tile}}. */
+export function atlases(playable){
+  return Object.fromEntries(playable.scenes.map(id=>{
+    const {tiles,index}=json(atlasPath(id).replace('.png','.json'))
+    return [id,{tiles,index}]
+  }))
 }
 /** Images are keyed by repository path. `playable` comes from content/playable.json. */
 export function imagePaths(data,playable){
   const paths=new Set()
-  for(const id of playable.scenes) paths.add(`maps/scenes/scene_${pad(id,3)}.png`)
+  for(const id of playable.scenes) paths.add(atlasPath(id))
   for(let i=2501;i<=2528;i++) paths.add(`sprites/MMAP/${i}.png`)
   for(const file of readdirSync(new URL('sprites/HDGRP/',root))) if(file.endsWith('.png')) paths.add('sprites/HDGRP/'+file)
   const fighters=new Set(playable.fighters)
