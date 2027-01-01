@@ -1,5 +1,6 @@
 export type Point={x:number,y:number}
 export type Trigger='空格'|'物品'|'路过'
+/** `anim` is [current, last, first, delay]. */
 export type Slot=Point&{slot:number,block:number,triggers:Partial<Record<Trigger,number>>,anim:number[]}
 /** [opcode, ...arguments] */
 export type Instruction=number[]
@@ -19,6 +20,7 @@ export type GameData={
   events:Record<number,Instruction[]>
   talk:Record<number,string>
   walkers:Record<number,[number,number]>
-  /** 64 rows (y) of 64 characters (x). '.' is floor and '#' is solid. */
-  walk:Record<number,string[]>
+  /** 100 scenes x 6 layers x 64 rows (y) x 64 cells (x): ground, building, air, slot, and the
+   *  heights of building and air. Values are picids; the tile number is picid >> 1. */
+  grids:Int16Array
 }

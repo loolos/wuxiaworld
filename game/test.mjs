@@ -10,7 +10,8 @@ import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
-import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
+import {picture} from './core/scene.ts'
+import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
 import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
 import {enter} from './content/places.ts'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey.ts'
@@ -313,9 +314,16 @@ test('雪山山洞：两战雪怪、军刀开门、取《雪山飛狐》',()=>{
   const state=withHu()
   Object.assign(state,{scene:5,player:{x:17,y:47}})
   const slots=slotsOf(state,data)
-  assert.deepEqual(reach(state,{x:21,y:37}).seen,[0])
+  // The chest itself is solid, so the hero stops beside it.
+  assert.equal(canMove(state,data,{x:21,y:37}),false)
+  assert.deepEqual(reach(state,{x:22,y:37}).seen,[0])
+  assert.equal(canMove(state,data,{x:26,y:37}),false)
+  assert.deepEqual(route(state.player,{x:22,y:37},p=>canMove(state,data,p)&&!(p.x===28&&p.y===37)),[])
   assert.equal(play(event(state,49,0))[1].war,5)
   assert.equal(slots[0].triggers.路过,undefined)
+  // The yetis are gone from view and out of the way.
+  assert.deepEqual([slots[1],slots[2]].map(s=>[s.block,s.anim[0]]),[[0,-1],[0,-1]])
+  assert.equal(canMove(state,data,{x:26,y:37}),true)
   play(event(state,51,7))
   assert.equal(state.bag.get(34),1)
   const door=reach(state,{x:20,y:22})
@@ -347,7 +355,7 @@ test('可玩场景中的每个触发点都走得到',()=>{
 })
 
 test('入口与出口走得通，步行进屋必经阎基伏击',()=>{
-  for(const [scene,inside] of [[0,{x:24,y:20}],[50,{x:20,y:19}],[5,{x:21,y:37}]]){
+  for(const [scene,inside] of [[0,{x:24,y:20}],[50,{x:20,y:19}],[5,{x:22,y:37}]]){
     const {entry,exits}=data.scenes[scene]
     const state=Object.assign(newGame(),{scene,player:{...entry}})
     assert.ok(canMove(state,data,entry),'入口 '+scene)
@@ -364,6 +372,67 @@ test('入口与出口走得通，步行进屋必经阎基伏击',()=>{
     const detour=route(entry,inside,p=>canMove(state,data,p)&&!(p.x===23&&p.y===21))
     assert.deepEqual(detour,[])
   }
+})
+test('场景网格：水面与建筑挡路，事件槽与槽位层一致',()=>{
+  const state=newGame()
+  let water=0
+  for(let scene=0;scene<100;scene++) for(let y=2;y<=60;y++) for(let x=2;x<=60;x++){
+    if(tileAt(state,data,scene,1,x,y)>0) assert.equal(isFloor(state,data,{x,y},scene),false)
+    else if([179,181,261,511,662,665,674].includes(tileAt(state,data,scene,0,x,y)>>1)){
+      water++
+      assert.equal(isFloor(state,data,{x,y},scene),false)
+    }
+  }
+  assert.ok(water>0)
+  data.scenes.forEach(({slots},scene)=>{
+    for(const {slot,x,y} of slots) assert.equal(tileAt(state,data,scene,3,x,y),slot,scene+'/'+slot)
+  })
+})
+test('操作码 38：整个场景替换同一贴图，并写进存档',()=>{
+  const state=newGame()
+  const count=picid=>{
+    let n=0
+    for(let y=0;y<64;y++) for(let x=0;x<64;x++) if(tileAt(state,data,5,1,x,y)===picid) n++
+    return n
+  }
+  const old=tileAt(state,data,5,1,21,21)
+  const before=count(old),target=count(4064)
+  assert.ok(old>0&&before>0&&old!==4064)
+  play(run({state,data:{...data,events:{1:[[38,-2,1,old,4064]]}},scene:5,slot:0},1))
+  assert.equal(count(old),0)
+  assert.equal(count(4064),before+target)
+  assert.equal(deserialize(serialize(state,data),data).tiles[5]['1,21,21'],4064)
+})
+test('动画：循环、停顿与脚本摆好的姿势',()=>{
+  const slot=anim=>({slot:0,x:1,y:1,block:0,triggers:{},anim})
+  const at=(s,n)=>picture(s,n*120)
+  const loop=slot([100,104,100,0])
+  assert.deepEqual([0,1,2,3].map(n=>at(loop,n)),[100,102,104,100])
+  const slow=slot([100,102,100,2])
+  assert.deepEqual([0,1,2,3,4].map(n=>at(slow,n)),[100,102,100,100,100])
+  assert.equal(at(slot([200,104,100,0]),1),200)
+  assert.equal(at(slot([-1,104,100,0]),1),-1)
+  assert.equal(at(slot([100,100,100,0]),5),100)
+})
+test('旧存档：原先不知道位置的槽补上原版坐标，改过的内容不变',()=>{
+  const state=newGame()
+  const base=slotsOf(state,data,50)[6]
+  const saved=JSON.parse(serialize(state,data))
+  saved.slots={50:[{slot:6,x:-1,y:-1,block:1,triggers:{空格:21},anim:[5168,-1,-1,0]}]}
+  const slot=deserialize(JSON.stringify(saved),data).slots[50][6]
+  assert.deepEqual([slot.x,slot.y,slot.block,slot.triggers,slot.anim[0]],[base.x,base.y,1,{空格:21},5168])
+})
+test('旧存档：已经打退的雪怪不会回来，还没打的照常拦路',()=>{
+  const state=withHu()
+  Object.assign(state,{scene:5,player:{x:17,y:47}})
+  play(event(state,49,0))
+  // Older versions could not write the slots of the yetis themselves.
+  const saved=JSON.parse(serialize(state,data))
+  saved.slots[5]=saved.slots[5].filter(s=>s.slot===0)
+  const loaded=deserialize(JSON.stringify(saved),data)
+  assert.deepEqual(loaded.slots[5],state.slots[5])
+  assert.equal(canMove(loaded,data,{x:26,y:37}),true)
+  assert.equal(loaded.slots[5][3].block,1)
 })
 test('每个场景补齐 200 个事件槽',()=>{
   const state=newGame()

@@ -1,9 +1,9 @@
 import urls from 'virtual:game-images'
+import gridsUrl from '../../maps/grids/scenes.dat?url'
 
-const patches=import.meta.glob<string>('../content/patches/*.png',{eager:true,query:'?url',import:'default'})
 const cache=new Map<string,Promise<HTMLImageElement>>()
 const ready=new Map<string,HTMLImageElement>()
-export const url=(path:string)=>urls[path]??patches['../content/patches/'+path+'.png']
+export const url=(path:string)=>urls[path]
 
 /** Loads each image once. A failed download may be retried. */
 export function load(path:string):Promise<HTMLImageElement>{
@@ -22,7 +22,13 @@ export function load(path:string):Promise<HTMLImageElement>{
 export const loadAll=(paths:string[])=>Promise.all(paths.map(load))
 /** Only for images that a finished load() has promised. */
 export const image=(path:string)=>ready.get(path)
-export const scenePath=(id:number)=>'maps/scenes/scene_'+String(id).padStart(3,'0')+'.png'
+/** All scene grids in one 120 KB file, needed before anything can walk or be drawn. */
+export async function loadGrids():Promise<Int16Array>{
+  const response=await fetch(gridsUrl)
+  if(!response.ok) throw Error('场景数据下载失败 '+response.status)
+  return new Int16Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+}
+export const scenePath=(id:number)=>'game/content/scenes/scene_'+String(id).padStart(3,'0')+'.png'
 export const warPath=(map:number)=>'maps/war/war_'+String(map).padStart(3,'0')+'.png'
 export const facePath=(id:number)=>'sprites/HDGRP/'+String(id).padStart(4,'0')+'.png'
 /** Sheets hold four directions per attack type: ↗ ↘ ↖ ↙. */

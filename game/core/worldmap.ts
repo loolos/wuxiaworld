@@ -19,9 +19,9 @@ export function cellFrom(center:Point,dx:number,dy:number):Point{
 }
 
 /** Cells that may touch the screen, by v=x+y ascending, x ascending within a row. */
-export function* visibleRows(center:Point,view:{width:number,height:number}):IterableIterator<{v:number,row:Point[]}>{
+export function* visibleRows(center:Point,view:{width:number,height:number},size=SIZE,below=19):IterableIterator<{v:number,row:Point[]}>{
   const u0=Math.floor(-view.width/36)-6,u1=Math.ceil(view.width/36)+6
-  const v0=Math.floor(-view.height/18)-1,v1=Math.ceil(view.height/18)+19
+  const v0=Math.floor(-view.height/18)-1,v1=Math.ceil(view.height/18)+below
   const baseU=center.x-center.y,baseV=center.x+center.y
   for(let dv=v0;dv<=v1;dv++){
     const row:Point[]=[]
@@ -29,7 +29,7 @@ export function* visibleRows(center:Point,view:{width:number,height:number}):Ite
       if((du+dv)%2!==0) continue
       const u=baseU+du,v=baseV+dv
       const x=(u+v)/2,y=(v-u)/2
-      if(x>=0&&x<SIZE&&y>=0&&y<SIZE) row.push({x,y})
+      if(x>=0&&x<size&&y>=0&&y<size) row.push({x,y})
     }
     if(row.length) yield {v:baseV+dv,row}
   }
