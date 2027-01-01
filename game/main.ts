@@ -12,7 +12,7 @@ import {canMove,distance,isExit,nearby,slotAt} from './core/world'
 import {canStand,doorstep} from './core/worldmap'
 import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,talked,target,trips,useText,visits,type Visit} from './content/story'
 import {views} from './content/scenes'
-import {bearing,goHome,shelter,stepIn,stepOut,travelTo} from './content/journey'
+import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey'
 import {enter} from './content/places'
 import {facePath,loadAll,scenePath,url,warPath} from './ui/assets'
 import {choose,fight,fightImages} from './ui/duel'
@@ -21,6 +21,7 @@ import {hasUpdate} from './ui/update'
 import {loadWorld,type WorldAssets} from './ui/worldassets'
 import {worldMode} from './ui/worldmode'
 import {drawWorld} from './ui/worldview'
+import {openMinimap} from './ui/minimap'
 
 const $=<T extends HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 const canvas=$<HTMLCanvasElement>('canvas')
@@ -405,6 +406,24 @@ async function go(){
   if(event) begin(event.event,event.slot)
   else prompt()
 }
+/** The minimap shows everywhere; teleporting needs the world and no running script. */
+function openMap(){
+  if(busy) return
+  openMinimap({state,data,goal:target(state,data),canTeleport:!script,
+    onTeleport:scene=>void guard(teleport(scene)),onClose:()=>{draw();prompt()}})
+}
+/** Moves to a visited scene's doorstep. Only the position changes. */
+async function teleport(scene:number){
+  stopWalking()
+  if(!world){
+    try{world=await loading(loadWorld())}
+    catch(e){console.warn(e);notify('大地图下载失败，可重试');return}
+  }
+  if(!warpTo(state,data,world.map,scene)) return
+  save()
+  draw()
+  prompt()
+}
 function takeRest(){
   if(script||busy) return
   stopWalking()
@@ -539,6 +558,7 @@ async function init(){
     }
   })
   travel.onclick=()=>void guard(go())
+  $('#map').onclick=openMap
   rest.onclick=takeRest
   update.onclick=()=>void checkUpdate(true)
   void checkUpdate(false)
