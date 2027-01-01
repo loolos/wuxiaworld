@@ -10,8 +10,8 @@ export function tileAt(state:State,data:GameData,scene:number,layer:number,x:num
 const water=(tile:number)=>tile>=179&&tile<=181||tile===261||tile===511||tile>=662&&tile<=665||tile===674
 export function isFloor(state:State,data:GameData,p:Point,scene=state.scene){
   if(p.x<2||p.y<2||p.x>60||p.y>60) return false
-  const ground=tileAt(state,data,scene,0,p.x,p.y)
-  return ground>0 && !water(ground>>1) && tileAt(state,data,scene,1,p.x,p.y)<=0
+  // Cells without a ground picture are dark floor: one cave can only be crossed over them.
+  return !water(tileAt(state,data,scene,0,p.x,p.y)>>1) && tileAt(state,data,scene,1,p.x,p.y)<=0
 }
 export function canMove(state:State,data:GameData,p:Point){
   return isFloor(state,data,p) && !slotsOf(state,data).some(s=>s.block===1 && s.x===p.x && s.y===p.y)

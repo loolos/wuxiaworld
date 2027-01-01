@@ -390,6 +390,37 @@ test('场景网格：水面与建筑挡路，事件槽与槽位层一致',()=>{
     for(const {slot,x,y} of slots) assert.equal(tileAt(state,data,scene,3,x,y),slot,scene+'/'+slot)
   })
 })
+test('没有地面贴图的格子可以走：鴛鴦刀山洞两把刀开门后才能进内洞',()=>{
+  const state=newGame()
+  Object.assign(state,{scene:79,player:{...data.scenes[79].entry}})
+  const near=p=>route(state.player,p,q=>canMove(state,data,q)).length
+  const places=slotsOf(state,data)
+  assert.ok(near(data.scenes[79].exits[0])>0)
+  for(const slot of [0,1,4,5]) assert.ok(near(places[slot])>0,'外洞 '+slot)
+  for(const slot of [2,3,6]) assert.equal(near(places[slot]),0,'内洞 '+slot)
+  state.tiles[79]={'1,23,39':0,'1,24,39':0}
+  for(const slot of [2,3,6]) assert.ok(near(places[slot])>0,'开门后 '+slot)
+})
+test('苗人鳳只在屋内养伤，旧存档里院中的那个也会移走',()=>{
+  const state=withHu()
+  replayVisits(state,data,6)
+  const check=s=>{
+    const slots=slotsOf(s,data,24)
+    assert.deepEqual([slots[1].block,slots[1].anim[0],slots[1].triggers],[0,-1,{}])
+    assert.deepEqual([slots[8].x,slots[8].y,slots[8].anim[0],slots[8].triggers.空格],[17,23,5216,34])
+  }
+  check(state)
+  const saved=JSON.parse(serialize(state,data))
+  saved.slots[24]=saved.slots[24].filter(s=>s.slot!==1)
+  check(deserialize(JSON.stringify(saved),data))
+  // Before the cure, an older save has nobody indoors yet.
+  const early=withHu()
+  replayVisits(early,data,4)
+  const resumed=deserialize(serialize(early,data),data)
+  assert.equal(slotsOf(resumed,data,24)[1].anim[0],-1)
+  replayVisits(resumed,data,6)
+  check(resumed)
+})
 test('操作码 38：整个场景替换同一贴图，并写进存档',()=>{
   const state=newGame()
   const count=picid=>{
