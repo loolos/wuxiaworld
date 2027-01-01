@@ -1,14 +1,29 @@
-import type {Person,Skill} from './types'
+import type {Item,Person,Skill} from './types'
 
-export type Fighter=Person&{skill:string,power:number,cost:number}
+export type Gear={attack:number,defense:number,lightness:number}
+export type Fighter=Person&{skill:string,power:number,cost:number,gear:Gear}
+/** Weapon + armor bonuses from `items`, or all zero when no item table is given. */
+export function gearOf(p:Person,items?:Item[]):Gear{
+  const gear:Gear={attack:0,defense:0,lightness:0}
+  if(items) for(const slot of ['weapon','armor'] as const){
+    const item=items[p[slot]]
+    if(item) for(const key of ['attack','defense','lightness'] as const) gear[key]+=item.add[key]??0
+  }
+  return gear
+}
 /** Bind battle numbers for the strongest skill. The person object itself stays shared, so
  *  damage and experience apply to the same record that the save holds. */
-export function arm(p:Person,skills:Skill[]):Fighter{
+export function arm(p:Person,skills:Skill[],items?:Item[]):Fighter{
   const options=p.skills.map(([id,points])=>{
     const level=1+Math.floor(points/100),s=skills[id]
     return {skill:s.name,power:s.power[level-1],cost:s.cost*Math.ceil(level/2)}
   }).sort((a,b)=>b.power-a.power)
-  return Object.assign(p,options[0]??{skill:'普通攻击',power:0,cost:0})
+  return Object.assign(p,options[0]??{skill:'普通攻击',power:0,cost:0},{gear:gearOf(p,items)})
+}
+export const lightnessOf=(f:Fighter)=>f.lightness+(f.gear?.lightness??0)
+/** First to move: the higher effective lightness wins, a tie goes to the first argument. */
+export function firstStrike(a:Fighter,b:Fighter):Fighter{
+  return lightnessOf(a)>=lightnessOf(b)?a:b
 }
 export type Choice='attack'|'guard'|'rest'|'herb'
 export const attenuation=(range:number)=>range<10?(100-(range-1)*3)/100:2/3
@@ -16,7 +31,7 @@ export const attenuation=(range:number)=>range<10?(100-(range-1)*3)/100:2/3
 export function damage(a:Fighter,b:Fighter,range=1,rng=Math.random){
   const roll=(n:number)=>Math.floor(rng()*n)+1
   const power=a.inner>=a.cost?a.power:0
-  let base=(3*a.attack+power-6*b.defense)/3+roll(7)-4
+  let base=(3*a.attack+power+2*(a.gear?.attack??0)-6*(b.defense+(b.gear?.defense??0)))/3+roll(7)-4
   if(base<0) base=roll(10)
   return Math.max(roll(8),Math.floor((base+a.stamina/15+b.hurt/20)*attenuation(range)))
 }
@@ -90,7 +105,7 @@ export class Duel{
       }else strike(h,e,0)
     }
     const theirs=()=>strike(e,h,1)
-    for(const act of guard||e.lightness>h.lightness?[theirs,mine]:[mine,theirs]){
+    for(const act of guard||firstStrike(h,e)===e?[theirs,mine]:[mine,theirs]){
       act()
       if(!h.life||!e.life){
         this.won=!e.life

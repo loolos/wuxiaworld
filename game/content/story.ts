@@ -35,7 +35,11 @@ export function finishVisit(state:State,data:GameData){
   if(last.event===33) return
   const hu=person(state,data,HU)
   settle(hu,1200,()=>.5)
-  if(state.chapter===5) hu.skills=[[67,900]]
+  if(state.chapter===5){
+    const known=hu.skills.find(s=>s[0]===67)
+    if(known) known[1]=900
+    else hu.skills.push([67,900])
+  }
 }
 /** Applies visits that an older save had already finished. */
 export function replayVisits(state:State,data:GameData,chapter:number){
@@ -50,6 +54,8 @@ export function replayVisits(state:State,data:GameData,chapter:number){
 export const talked=(state:State,data:GameData)=>state.team.includes(HU)||slotsOf(state,data,0)[0].triggers.空格!==1
 /** Current target scene. Undefined when there is no target. */
 export function target(state:State,data:GameData):number|undefined{
+  // Hu Fei has gone home after the story: go fetch him, unless the last book is in hand.
+  if(!state.team.includes(HU)&&state.chapter>=visits.length) return state.bag.has(145)?undefined:0
   if(!state.team.includes(HU)){
     const talk=slotsOf(state,data,0)[0].triggers.空格
     if(talk===1||talk===11||state.bag.has(133)) return 0
@@ -66,7 +72,8 @@ export function trips(state:State,data:GameData):Trip[]{
     // On the main map the scene no longer pins the player to home.
     if(target(state,data)===0) return [home]
   }else if(state.scene!==0) return [home]
-  if(!state.team.includes(HU)) return talked(state,data)?[{label:'去阎基居',scene:50,at:{x:20,y:19}}]:[]
+  if(!state.team.includes(HU))
+    return state.chapter>=visits.length?[]:talked(state,data)?[{label:'去阎基居',scene:50,at:{x:20,y:19}}]:[]
   if(state.chapter<visits.length) return []
   return [{label:state.bag.has(145)?'重游雪山山洞':'探雪山山洞',scene:5,at:{x:17,y:47}}]
 }
@@ -91,6 +98,8 @@ export function hint(state:State,data:GameData):{title:string,text:string}{
       :{title:'已得《飛狐外傳》与冷月宝刀',text:'胡斐身上的闖王軍刀，或与雪山山洞有关'}
     return {title:'胡斐同行 · '+visits[chapter].label,text:chapter===5?'胡家刀法十级 · 由胡斐出战':'点击此处继续 · 胡斐 '+person(state,data,HU).level+' 级'}
   }
+  if(chapter>=visits.length)
+    return bag.has(145)?{title:'已得《飛狐外傳》《雪山飛狐》',text:'十四天书已得其二'}:{title:'胡斐在家中等候',text:''}
   return {title:'靠近胡斐　'+(player.x>24?'↖':player.x<24?'↘':'')+(player.y>19?'↗':player.y<19?'↙':''),text:''}
 }
 export const useText:Record<number,string>={133:'交还两页刀法',135:'将闖王軍刀嵌入石壁'}

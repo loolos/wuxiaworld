@@ -1,5 +1,5 @@
 import {fromScript} from './nav.ts'
-import {give,join,person,slotsOf,type State} from './state.ts'
+import {give,join,leave,person,slotsOf,type State} from './state.ts'
 import {tileAt} from './world.ts'
 import type {GameData,Slot,Trigger} from './types'
 
@@ -83,7 +83,7 @@ export function* run(ctx:Context,event:number):Script{
       case 18: case 43: skip=has(a)?b:c; break
       case 19: state.player={x:a,y:b}; break
       case 20: skip=state.team.length>=5?a:b; break
-      case 21: state.team=state.team.filter(id=>id!==a); break
+      case 21: leave(state,a); break
       case 22: for(const id of [0,...state.team]) who(id).inner=0; break
       case 23: who(a).poison_use=b; break
       case 26:{
@@ -146,7 +146,7 @@ export function* run(ctx:Context,event:number):Script{
       case 54: state.opened=data.scenes.map((_,i)=>i); break
       case 55: skip=(slotOf(-2,a).triggers.空格??-1)===b?c:d; break
       case 56: who(0).fame+=a; break
-      case 59: state.team=[]; break
+      case 59: for(const id of [...state.team]) leave(state,id); break
       case 60: skip=slotOf(a,b).anim.slice(0,3).includes(c)?d:e; break
       case 61: skip=slotsOf(state,data,83).slice(11,25).every(s=>s.anim[0]===4664)?a:b; break
       case 63: who(a).sex=b; break
@@ -156,7 +156,7 @@ export function* run(ctx:Context,event:number):Script{
     }
   }
 }
-function learn(skills:[number,number][],id:number){
+export function learn(skills:[number,number][],id:number){
   const known=skills.find(s=>s[0]===id)
   if(known) known[1]=Math.min(900,known[1]+100)
   else if(skills.length<10) skills.push([id,0])

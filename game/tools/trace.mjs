@@ -12,7 +12,7 @@ import {missing} from '../core/vm.ts'
 const data=loadData()
 const keys=['空格','物品','路过']
 const scene=n=>data.scenes[n]?.name+'('+n+')'
-const item=n=>data.items[n]+'('+n+')'
+const item=n=>data.items[n].name+'('+n+')'
 const person=n=>data.people[n]?.name+'('+n+')'
 const say=n=>(data.talk[n]??'').slice(0,40)
 

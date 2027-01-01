@@ -3,16 +3,18 @@ import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {loadData,imagePaths} from './build/data.mjs'
-import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
+import {arm,attenuation,damage,Duel,firstStrike,settle} from './core/battle.ts'
+import {equip,refusal,take,train,trainNeed,unequip,userOf} from './core/items.ts'
 import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
 import {canStand,cellFrom,doorstep,gateAt,isWater,minimapPoint,parseWorld,visibleRows,worldRoute} from './core/worldmap.ts'
 import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
-import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
+import {checkpoint,give,join,leave,person,slotsOf,SLOTS,visit} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
 import {picture} from './core/scene.ts'
 import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
-import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {farewell,mayLeave} from './content/team.ts'
 import {enter} from './content/places.ts'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey.ts'
 
@@ -686,7 +688,7 @@ test('地点规则标准答案表',()=>{
     {name:'chapter 5',make:chapter(5),
      entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
     {name:'chapter 4，去掉 137',make:()=>{const s=withHu();replayVisits(s,data,4);s.bag.delete(137);return s},
-     entries:{0:sceneEntry(0),5:to(24),24:closed('还缺'+data.items[137]),49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+     entries:{0:sceneEntry(0),5:to(24),24:closed('还缺'+data.items[137].name),49:to(24),50:to(24),1:unopened},target:24,trips:[]},
     {name:'chapter 6',make:chapter(6),
      entries:{0:sceneEntry(0),5:sceneEntry(5),24:to(5),49:to(5),50:to(5),1:unopened},target:5,trips:[5]},
     {name:'chapter 6，有 145',make:()=>{const s=withHu();replayVisits(s,data,6);s.bag.set(145,1);return s},
@@ -845,4 +847,248 @@ test('可玩内容引用的战斗、图片都已登记',()=>{
   // Every battle that a playable scene can start directly must be packaged.
   const events=[20,2,5,6,...visits.map(v=>v.event),...data.scenes[5].slots.flatMap(s=>Object.values(s.triggers))]
   for(const id of events) for(const [op,war] of data.events[id]) if(op===6) assert.ok(playable.wars.includes(war),'战斗 '+war)
+})
+
+// ---- 09a 物品与队伍规则 ----
+test('数据：物品为对象，人物带新字段与装备栏',()=>{
+  assert.deepEqual(data.items[84],{name:'胡家刀法',desc:'胡一刀家傳之刀譜',type:2,equip:-1,skill:67,only:-1,
+    exp:70,nature:2,change:-1,add:{knife:4},need:{knife:20,aptitude:30}})
+  assert.deepEqual(data.items[91].need,{aptitude:-45})
+  assert.deepEqual(data.items[40].need,{attack:30,max_inner:30})
+  assert.deepEqual(data.items[116],{name:'冷月寶刀',desc:'刀客適用',type:1,equip:0,skill:-1,only:-1,exp:0,
+    nature:2,change:0,add:{attack:9},need:{attack:40,knife:40}})
+  assert.equal(data.items[34].type,3)
+  const hero=data.people[0]
+  assert.deepEqual([hero.medical,hero.antidote,hero.anti_poison,hero.fist,hero.sword,hero.knife,
+    hero.special_weapon,hero.hidden_weapon,hero.wugong_common,hero.poison_attack,hero.double_strike],
+    [22,22,22,21,21,21,21,21,0,0,0])
+  assert.deepEqual([hero.weapon,hero.armor,hero.train_item],[-1,-1,-1])
+})
+test('能否使用：标准答案表（初始数值）',()=>{
+  const state=withHu()
+  const cases=[
+    [84,0,undefined],[84,1,undefined],
+    [116,0,/攻击/],[116,1,undefined],
+    [115,0,undefined],[115,1,undefined],[118,0,undefined],[118,1,undefined],
+    [113,0,undefined],[113,1,/御剑/],
+    [120,0,undefined],[120,1,undefined],
+    [91,0,/资质/],[91,1,/资质/],
+    [79,0,/令狐沖/],[79,1,/令狐沖/],
+  ]
+  for(const [item,id,expected] of cases){
+    const reason=refusal(state,data,id,item)
+    if(expected===undefined) assert.equal(reason,undefined,data.items[item].name+' '+id)
+    else assert.match(reason??'',expected,data.items[item].name+' '+id)
+  }
+  assert.ok(refusal(newGame(),data,2,115))
+})
+test('伤害：装备加成标准答案表',()=>{
+  const armed=(id,weapon=-1,armor=-1)=>{
+    const p=structuredClone(data.people[id])
+    p.weapon=weapon;p.armor=armor
+    return arm(p,data.skills,data.items)
+  }
+  const hero=()=>{const h=armed(0);h.defense=10;return h}
+  const cases=[
+    [armed(1),hero(),52],[armed(1,116),hero(),58],
+    [armed(1),armed(0,-1,123),42],[armed(1,116),armed(0,-1,120),18],
+  ]
+  // The last two cases need the hero's defense set to 10 as well.
+  for(const [attacker,defender,expected] of cases){
+    defender.defense=10
+    assert.equal(damage(attacker,defender,1,()=>.5),expected)
+  }
+  assert.deepEqual(arm(structuredClone(data.people[1]),data.skills).gear,{attack:0,defense:0,lightness:0})
+  assert.deepEqual(armed(1,116).gear,{attack:9,defense:0,lightness:0})
+  const a=armed(0),b=armed(1)
+  a.gear.lightness=80
+  assert.equal(firstStrike(a,b),a)
+  a.gear.lightness=48
+  assert.equal(firstStrike(a,b),a)
+})
+test('吃药：千年人蔘与小還丹，药品可给胡斐吃',()=>{
+  const state=newGame()
+  give(state,34,1)
+  assert.deepEqual(take(state,data,0,34),{max_life:50,max_inner:50})
+  assert.deepEqual([person(state,data,0).life,person(state,data,0).max_life,
+    person(state,data,0).inner,person(state,data,0).max_inner],[32,82,25,75])
+  assert.equal(state.bag.get(34),undefined)
+  const hurt=newGame()
+  person(hurt,data,0).life=10
+  give(hurt,3,1)
+  assert.deepEqual(take(hurt,data,0,3),{life:22})
+  assert.equal(person(hurt,data,0).life,32)
+  const full=newGame()
+  give(full,3,1)
+  assert.deepEqual(take(full,data,0,3),{})
+  assert.equal(full.bag.get(3),1)
+  const wounded=newGame()
+  person(wounded,data,0).life=10
+  person(wounded,data,0).hurt=10
+  give(wounded,3,1)
+  assert.deepEqual(take(wounded,data,0,3),{life:22,hurt:-2})
+  const hu=withHu()
+  person(hu,data,1).life=10
+  give(hu,3,1)
+  assert.deepEqual(take(hu,data,1,3),{life:30})
+  assert.equal(take(newGame(),data,2,3).life,undefined)
+})
+test('装备、转给别人、卸下：数值不变，栏位正确',()=>{
+  const state=withHu()
+  assert.equal(equip(state,data,1,116),true)
+  assert.equal(person(state,data,1).weapon,116)
+  assert.equal(person(state,data,1).attack,46)
+  assert.equal(userOf(state,116),1)
+  assert.equal(equip(state,data,0,116),false)
+  assert.equal(person(state,data,0).weapon,-1)
+  // 115 goes to the hero, then to Hu Fei; the hero's slot clears.
+  assert.equal(equip(state,data,0,115),true)
+  assert.equal(equip(state,data,1,115),true)
+  assert.equal(person(state,data,0).weapon,-1)
+  assert.equal(person(state,data,1).weapon,115)
+  assert.equal(person(state,data,0).attack,25)
+  assert.equal(person(state,data,1).attack,46)
+  assert.equal(unequip(state,data,1,'weapon'),true)
+  assert.equal(person(state,data,1).weapon,-1)
+  assert.equal(userOf(state,115),undefined)
+  assert.equal(equip(state,data,2,115),false)
+  assert.equal(unequip(state,data,2,'weapon'),false)
+})
+test('修炼：胡家刀法标准答案',()=>{
+  const state=newGame()
+  person(state,data,0).train_points=1000
+  person(state,data,0).train_item=84
+  assert.equal(train(state,data,0),2)
+  assert.equal(person(state,data,0).train_points,440)
+  assert.deepEqual(person(state,data,0).skills,[[1,0],[67,100]])
+  assert.equal(person(state,data,0).knife,29)
+  assert.equal(trainNeed(state,data,0),560)
+  const hu=withHu()
+  person(hu,data,1).train_item=84
+  assert.equal(trainNeed(hu,data,1),280)
+  // Equipping a manual trains immediately.
+  const equipped=newGame()
+  person(equipped,data,0).train_points=1000
+  assert.equal(equip(equipped,data,0,84),true)
+  assert.equal(person(equipped,data,0).train_points,440)
+  assert.equal(person(equipped,data,0).train_item,84)
+})
+test('修炼：非武功秘籍到顶停手，change 为 2 时改内力性质',()=>{
+  const state=newGame()
+  person(state,data,0).aptitude=40
+  person(state,data,0).train_points=10000
+  person(state,data,0).train_item=91
+  assert.equal(train(state,data,0),1)
+  assert.equal(person(state,data,0).double_strike,1)
+  assert.equal(person(state,data,0).train_points,9750)
+  assert.equal(trainNeed(state,data,0),undefined)
+  const change=newGame()
+  person(change,data,0).inner_nature=0
+  person(change,data,0).train_points=2000
+  assert.equal(equip(change,data,0,41),true)
+  assert.equal(person(change,data,0).inner_nature,2)
+  assert.equal(person(change,data,0).max_inner,45)
+  assert.equal(person(change,data,0).inner,45)
+  assert.equal(trainNeed(newGame(),data,0),undefined)
+})
+test('葵花寶典与辟邪劍譜装备后性别变为 2',()=>{
+  for(const item of [93,78]){
+    const state=newGame()
+    assert.equal(equip(state,data,0,item),true,data.items[item].name)
+    assert.equal(person(state,data,0).sex,2)
+  }
+})
+test('离队：mayLeave、leave 清栏位保留状态',()=>{
+  assert.match(mayLeave(newGame(),1)??'',/阎基/)
+  const ready=newGame()
+  ready.chapter=6
+  assert.equal(mayLeave(ready,1),undefined)
+  assert.equal(mayLeave(ready,26),'他自有去处')
+  ready.world={x:84,y:93}
+  assert.equal(mayLeave(ready,2),'先到屋里再道别')
+  const state=withHu()
+  person(state,data,1).weapon=116
+  person(state,data,1).level=12
+  leave(state,1)
+  assert.deepEqual(state.team,[])
+  assert.deepEqual([person(state,data,1).weapon,person(state,data,1).armor,person(state,data,1).train_item],[-1,-1,-1])
+  assert.equal(person(state,data,1).level,12)
+})
+test('事件 950 离队后状态符合第 3 节表格，951 归队保留武功',()=>{
+  const state=withHu()
+  state.chapter=6
+  person(state,data,1).weapon=116
+  person(state,data,1).skills=[[67,900],[1,50]]
+  play(event(state,950,0))
+  assert.deepEqual(state.team,[])
+  assert.equal(person(state,data,1).weapon,-1)
+  assert.deepEqual(person(state,data,1).skills,[[67,900],[1,50]])
+  assert.equal(slotsOf(state,data)[0].triggers.空格,951)
+  assert.equal(target(state,data),0)
+  assert.deepEqual(trips(state,data),[])
+  assert.deepEqual(enter(state,data,5),{kind:'closed',text:'此刻应前往胡斐居'})
+  assert.deepEqual(enter(state,data,50),{kind:'closed',text:'此刻应前往胡斐居'})
+  assert.equal(hint(state,data).title,'胡斐在家中等候')
+  state.bag.set(145,1)
+  assert.equal(target(state,data),undefined)
+  assert.deepEqual(enter(state,data,5),{kind:'closed',text:'此处暂时无事'})
+  assert.deepEqual(enter(state,data,50),{kind:'closed',text:'此处暂时无事'})
+  assert.deepEqual(hint(state,data),{title:'已得《飛狐外傳》《雪山飛狐》',text:'十四天书已得其二'})
+  play(event(state,951,0))
+  assert.deepEqual(state.team,[1])
+  assert.deepEqual(person(state,data,1).skills,[[67,900],[1,50]])
+})
+test('事件 951 队伍已满时出现对白 175，人数不变',()=>{
+  const state=newGame()
+  state.team=[2,9,16,17,25]
+  const log=play(event(state,951,0))
+  assert.ok(lines(log).includes(175))
+  assert.deepEqual(state.team,[2,9,16,17,25])
+})
+test('farewell 表里每个事件都让对应的人离队',()=>{
+  for(const [idText,eventId] of Object.entries(farewell)){
+    const id=+idText
+    assert.ok(data.events[eventId].some(([op,a])=>op===21&&a===id),'事件 '+eventId)
+    const state=newGame()
+    state.team=[id]
+    play(event(state,eventId,0))
+    assert.ok(!state.team.includes(id),'事件 '+eventId)
+  }
+})
+test('操作码 32 拿走物品时清掉装备引用，数值不变',()=>{
+  const state=withHu()
+  equip(state,data,1,116)
+  play(run({state,data:{...data,events:{1:[[32,116,-1]]}},scene:0,slot:0},1))
+  assert.equal(state.bag.get(116),undefined)
+  assert.equal(person(state,data,1).weapon,-1)
+  assert.equal(person(state,data,1).attack,46)
+})
+test('finishVisit 只把 67 号武功设为 900，其余保留',()=>{
+  const state=withHu()
+  person(state,data,1).skills=[[67,200],[1,50]]
+  state.chapter=4
+  finishVisit(state,data)
+  assert.equal(state.chapter,5)
+  assert.deepEqual(person(state,data,1).skills,[[67,900],[1,50]])
+  const fresh=withHu()
+  person(fresh,data,1).skills=[[1,50]]
+  fresh.chapter=4
+  finishVisit(fresh,data)
+  assert.deepEqual(person(fresh,data,1).skills,[[1,50],[67,900]])
+})
+test('旧存档缺新字段时补齐，往返后装备保留',()=>{
+  const raw=JSON.parse(serialize(withHu(),data))
+  for(const field of ['medical','antidote','anti_poison','fist','sword','knife','special_weapon',
+    'hidden_weapon','wugong_common','poison_attack','double_strike','weapon','armor','train_item'])
+    delete raw.people[1][field]
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.equal(back.people[1].weapon,-1)
+  assert.equal(person(back,data,1).knife,41)
+  assert.equal(refusal(back,data,1,116),undefined)
+  const state=withHu()
+  equip(state,data,1,116)
+  person(state,data,1).train_item=84
+  const round=deserialize(serialize(state,data),data)
+  assert.equal(person(round,data,1).weapon,116)
+  assert.equal(person(round,data,1).train_item,84)
 })
