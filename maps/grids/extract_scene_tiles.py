@@ -5,14 +5,19 @@
 
 Reads ALLSIN.GRP / ALLDEF.GRP and SMP###/SDX### the same way the local
 stitch_maps.py does (slot = picid // 2, RLE frames, MMAP.COL palette).
-Only grid layers 0, 1 and 2 and event pics (layer 3 -> ALLDEF field 7)
-are exported. Tiles with identical pixels and offsets are kept once.
+Exported: grid layers 0, 1 and 2, the animation of all 200 slots
+(ALLDEF fields 5, 6, 7, stepping by 2 from field 7 up to field 6),
+and the pics scripts put in place (script_pics.json). Tiles with
+identical pixels and offsets are kept once, and every needed id
+points at its tile in "index".
 
 Output in game/content/scenes/:
   scene_###.png   RGBA atlas, shelf-packed
   scene_###.json  {"tiles": [[sx, sy, w, h, xoff, yoff], ...],
-                   "slots": [slot, ...]}   slots[i] is the picid // 2
-                   that tiles[i] came from
+                   "index": {"<picid // 2>": tile number, ...},
+                   "absent": [picid // 2, ...]}
+                   "absent" holds ids whose SDX segment is empty or
+                   out of range; a segment that fails to decode is an error.
 """
 import argparse
 import json
@@ -65,7 +70,10 @@ def decode_rle(buf, pal):
 
 
 def load_tiles(game, scene, pal):
-    """slot -> (image, xoff, yoff), with the same boundary rules as stitch_maps.py."""
+    """Return (tiles, bounds, bad): slot -> (image, xoff, yoff) using the same
+    boundary rules as stitch_maps.py. "bad" holds slots whose segment is
+    non-empty but does not decode; an empty or out-of-range segment is
+    simply missing from tiles."""
     raw = (game / f"SDX{scene:03d}").read_bytes()
     entries = struct.unpack("<%dI" % (len(raw) // 4), raw)
     data = (game / f"SMP{scene:03d}").read_bytes()
@@ -80,66 +88,87 @@ def load_tiles(game, scene, pal):
             bounds[-1] = len(data)
         else:
             bounds.append(len(data))
-    tiles = {}
+    tiles, bad = {}, set()
     for slot in range(len(bounds) - 1):
         a, b = bounds[slot], bounds[slot + 1]
         if b > a:
             decoded = decode_rle(data[a:b], pal)
             if decoded is not None:
                 tiles[slot] = decoded
-    return tiles
+            else:
+                bad.add(slot)
+    return tiles, bounds, bad
 
 
-def wanted_pics(allsin, alldef, scene):
-    """picids used by layers 0, 1, 2 and by event pics referenced from layer 3."""
-    pics = set()
+def drawable(pic):
+    return pic > 0 and pic != SENTINEL
+
+
+def wanted_pics(allsin, alldef, scene, scripts):
+    """Needed ids (picid // 2): grid layers 0, 1, 2; the animation of all
+    200 slots (fields 5, 6, 7, stepping by 2 from field 7 to field 6);
+    and script_pics.json, which already stores picid // 2."""
+    ids = set()
     for y in range(64):
         for x in range(64):
             base = 64 * 64 * (scene * 6) + y * 64 + x
             for layer in (0, 1, 2):
                 pic = allsin[base + layer * 64 * 64]
-                if pic > 0 and pic != SENTINEL:
-                    pics.add(pic)
-            did = allsin[base + 3 * 64 * 64]
-            if 0 <= did < 200:
-                pic = alldef[200 * 11 * scene + did * 11 + 7]
-                if pic > 0 and pic != SENTINEL:
-                    pics.add(pic)
-    return pics
+                if drawable(pic):
+                    ids.add(pic // 2)
+    for did in range(200):
+        row = alldef[200 * 11 * scene + did * 11:][:11]
+        for pic in row[5:8]:
+            if drawable(pic):
+                ids.add(pic // 2)
+        first, last = row[7], row[6]
+        if drawable(first) and last > first:
+            ids |= {p // 2 for p in range(first, last + 1, 2)}
+    return ids | set(scripts.get(str(scene), []))
 
 
-def pack(scene, tiles, pics):
-    """Deduplicate by pixel content + offsets, then shelf-pack like worldmap.py."""
-    seen, order = {}, []
-    for pic in sorted(pics):
-        tile = tiles.get(pic // 2)
+def pack(scene, tiles, bad, ids):
+    """Deduplicate by pixel content + offsets, then shelf-pack like worldmap.py.
+    Every needed id lands in "index"; ids with no SDX segment go to
+    "absent". A needed id whose segment does not decode is an error,
+    not an absence."""
+    broken = sorted(ids & bad)
+    if broken:
+        raise SystemExit(f"scene {scene:03d}: needed ids fail to decode: {broken}")
+    seen, order, index, absent = {}, [], {}, []
+    for slot in sorted(ids):
+        tile = tiles.get(slot)
         if tile is None:
+            # Not in tiles and not undecodable: the segment is empty or
+            # the id is beyond the last SDX boundary.
+            absent.append(slot)
             continue
         img, xoff, yoff = tile
         key = (img.size, xoff, yoff, img.tobytes())
         if key not in seen:
             seen[key] = len(order)
-            order.append((pic // 2, img, xoff, yoff))
+            order.append((img, xoff, yoff))
+        index[str(slot)] = seen[key]
     places = [None] * len(order)
     x = y = shelf = 0
-    for i in sorted(range(len(order)), key=lambda i: -order[i][1].height):
-        w, h = order[i][1].size
+    for i in sorted(range(len(order)), key=lambda i: -order[i][0].height):
+        w, h = order[i][0].size
         if x + w > WIDTH:
             x, y, shelf = 0, y + shelf, 0
         places[i] = (x, y)
         x += w
         shelf = max(shelf, h)
     atlas = Image.new("RGBA", (WIDTH, y + shelf))
-    out_tiles, out_slots = [], []
-    for i, (slot, img, xoff, yoff) in enumerate(order):
+    out_tiles = []
+    for i, (img, xoff, yoff) in enumerate(order):
         atlas.paste(img, places[i])
         out_tiles.append([*places[i], *img.size, xoff, yoff])
-        out_slots.append(slot)
     OUT.mkdir(parents=True, exist_ok=True)
     atlas.save(OUT / f"scene_{scene:03d}.png", optimize=True)
     (OUT / f"scene_{scene:03d}.json").write_text(
-        json.dumps({"tiles": out_tiles, "slots": out_slots}, separators=(",", ":")) + "\n")
-    return len(order), atlas.size
+        json.dumps({"tiles": out_tiles, "index": index, "absent": absent},
+                   separators=(",", ":")) + "\n")
+    return len(order), atlas.size, absent
 
 
 def main():
@@ -151,6 +180,7 @@ def main():
     if not game.is_dir():
         sys.exit(f"game dir not found: {game}")
     scenes = list(range(84)) if args.scenes == "all" else [int(s) for s in args.scenes.split(",")]
+    scripts = json.loads((HERE / "script_pics.json").read_text(encoding="utf-8"))
     pal = load_palette(game)
     allsin = struct.unpack("<%dh" % ((game / "ALLSIN.GRP").stat().st_size // 2),
                            (game / "ALLSIN.GRP").read_bytes())
@@ -161,10 +191,12 @@ def main():
         if not (game / f"SMP{scene:03d}").is_file():
             print(f"scene {scene:03d}: no SMP file, skipped")
             continue
-        tiles = load_tiles(game, scene, pal)
-        count, size = pack(scene, tiles, wanted_pics(allsin, alldef, scene))
+        tiles, bounds, bad = load_tiles(game, scene, pal)
+        count, size, absent = pack(scene, tiles, bad,
+                                   wanted_pics(allsin, alldef, scene, scripts))
         total += count
-        print(f"scene {scene:03d}: {count} tiles -> {size[0]}x{size[1]}")
+        print(f"scene {scene:03d}: {count} tiles -> {size[0]}x{size[1]}"
+              + (f", absent {absent}" if absent else ""))
     print(f"{len(scenes)} scenes, {total} tiles")
 
 
