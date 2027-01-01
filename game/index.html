@@ -7,14 +7,14 @@
 <section>
 <canvas aria-label="胡斐居雪地地图"></canvas>
 <aside><span id="place">胡斐居</span> <small id="pos"></small></aside>
-<div id="bag"></div>
+<button id="bag" type="button"><span></span></button>
 <div id="notice" role="status" hidden></div>
 <button id="action"><img hidden alt=""><span><strong></strong><output></output></span><i>◆</i></button>
 </section>
 <footer><span>点击地图　移动</span><span>方向键 / WASD</span><span>空格　交互</span><span>R　重开</span></footer>
 <nav><button data-key="a">↖</button><button data-key="w">↗</button><button data-key="s">↙</button><button data-key="d">↘</button></nav>
 </main>
-<dialog id="invite"><p id="question"></p><form method="dialog"><button value="yes">好</button> <button value="no">稍后再说</button></form></dialog><dialog id="duel" aria-label="切磋">
+<dialog id="pack" aria-label="行囊与队伍"><div class="pack-head"><div class="pack-tabs" role="tablist"><button type="button" role="tab" id="pack-tab-bag" aria-selected="true">行囊</button><button type="button" role="tab" id="pack-tab-team" aria-selected="false">队伍</button></div><button type="button" class="pack-close">关闭</button></div><div class="pack-body"><div class="pack-bag"></div><div class="pack-team" hidden></div></div></dialog><dialog id="invite"><p id="question"></p><form method="dialog"><button value="yes">好</button> <button value="no">稍后再说</button></form></dialog><dialog id="duel" aria-label="切磋">
 <div class="fighters">
 <div id="enemy"></div><div id="hero"></div>
 </div>

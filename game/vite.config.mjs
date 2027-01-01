@@ -25,4 +25,4 @@ function gameContent(){
     }
   }
 }
-export default defineConfig({plugins:[gameContent()],server:{fs:{allow:[root]}},build:{assetsInlineLimit:file=>file.includes('/MMAP/'),chunkSizeWarningLimit:1500}})
+export default defineConfig({plugins:[gameContent()],server:{fs:{allow:[root]}},build:{assetsInlineLimit:file=>{const m=/\/MMAP\/(\d+)\.png$/.exec(file);return !!m&&+m[1]>=2501&&+m[1]<=2528},chunkSizeWarningLimit:1500}})

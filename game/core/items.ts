@@ -7,8 +7,8 @@ const SLOTS:EquipSlot[]=['weapon','armor','train_item']
 const LABELS:Record<string,string>={attack:'攻击',defense:'防御',lightness:'轻功',poison_use:'用毒',medical:'医术',
   antidote:'解毒',fist:'拳掌',sword:'御剑',knife:'耍刀',special_weapon:'特殊兵器',hidden_weapon:'暗器',
   aptitude:'资质',max_inner:'内力上限',life:'生命',inner:'内力',max_life:'生命上限',poison:'中毒',
-  stamina:'体力',morality:'品德',wugong_common:'武学常识',poison_attack:'攻击带毒',anti_poison:'抗毒',double_strike:'左右互搏'}
-const label=(field:string)=>LABELS[field]??field
+  stamina:'体力',morality:'品德',wugong_common:'武学常识',poison_attack:'攻击带毒',anti_poison:'抗毒',double_strike:'左右互搏',hurt:'受伤'}
+export const label=(field:string)=>LABELS[field]??field
 /** Upper bound for a person field: the two maxima go to 999, double strikes to 1, the rest to 100. */
 const capOf=(field:string)=>field==='double_strike'?1:field==='max_life'||field==='max_inner'?999:100
 const rec=(p:Person):Record<string,number>=>p as unknown as Record<string,number>
