@@ -926,7 +926,7 @@ test('吃药：千年人蔘与小還丹，药品可给胡斐吃',()=>{
   person(wounded,data,0).life=10
   person(wounded,data,0).hurt=10
   give(wounded,3,1)
-  assert.deepEqual(take(wounded,data,0,3),{life:22,hurt:-2})
+  assert.deepEqual(take(wounded,data,0,3),{life:22,hurt:-3})
   const hu=withHu()
   person(hu,data,1).life=10
   give(hu,3,1)
@@ -935,6 +935,8 @@ test('吃药：千年人蔘与小還丹，药品可给胡斐吃',()=>{
 })
 test('装备、转给别人、卸下：数值不变，栏位正确',()=>{
   const state=withHu()
+  assert.equal(equip(state,data,1,116),false,'行囊里没有')
+  for(const item of [115,116]) give(state,item,1)
   assert.equal(equip(state,data,1,116),true)
   assert.equal(person(state,data,1).weapon,116)
   assert.equal(person(state,data,1).attack,46)
@@ -969,6 +971,7 @@ test('修炼：胡家刀法标准答案',()=>{
   // Equipping a manual trains immediately.
   const equipped=newGame()
   person(equipped,data,0).train_points=1000
+  give(equipped,84,1)
   assert.equal(equip(equipped,data,0,84),true)
   assert.equal(person(equipped,data,0).train_points,440)
   assert.equal(person(equipped,data,0).train_item,84)
@@ -985,15 +988,34 @@ test('修炼：非武功秘籍到顶停手，change 为 2 时改内力性质',()
   const change=newGame()
   person(change,data,0).inner_nature=0
   person(change,data,0).train_points=2000
+  give(change,41,1)
   assert.equal(equip(change,data,0,41),true)
   assert.equal(person(change,data,0).inner_nature,2)
   assert.equal(person(change,data,0).max_inner,45)
   assert.equal(person(change,data,0).inner,45)
   assert.equal(trainNeed(newGame(),data,0),undefined)
 })
+test('升级后超过 100 的数值：秘籍和脚本加成不会拉低',()=>{
+  const state=withHu(),hu=person(state,data,1)
+  Object.assign(hu,{attack:181,defense:172,lightness:98,train_item:93,train_points:1000})
+  assert.equal(train(state,data,1),1)
+  assert.deepEqual([hu.attack,hu.defense,hu.lightness],[181,172,100])
+  play(run({state,data:{...data,events:{1:[[47,1,10],[45,1,10]]}},scene:0,slot:0},1))
+  assert.deepEqual([hu.attack,hu.lightness],[181,100])
+})
+test('受伤而生命已满时也能服药，武功已满十种时不白耗修炼点数',()=>{
+  const state=newGame(),hero=person(state,data,0)
+  hero.hurt=10
+  give(state,3,1)
+  assert.deepEqual(take(state,data,0,3),{hurt:-3})
+  Object.assign(hero,{skills:Array.from({length:10},(_,i)=>[i+1,0]),train_item:84,train_points:1000})
+  assert.equal(train(state,data,0),0)
+  assert.equal(hero.train_points,1000)
+})
 test('葵花寶典与辟邪劍譜装备后性别变为 2',()=>{
   for(const item of [93,78]){
     const state=newGame()
+    give(state,item,1)
     assert.equal(equip(state,data,0,item),true,data.items[item].name)
     assert.equal(person(state,data,0).sex,2)
   }
@@ -1057,6 +1079,7 @@ test('farewell 表里每个事件都让对应的人离队',()=>{
 })
 test('操作码 32 拿走物品时清掉装备引用，数值不变',()=>{
   const state=withHu()
+  give(state,116,1)
   equip(state,data,1,116)
   play(run({state,data:{...data,events:{1:[[32,116,-1]]}},scene:0,slot:0},1))
   assert.equal(state.bag.get(116),undefined)
@@ -1086,6 +1109,7 @@ test('旧存档缺新字段时补齐，往返后装备保留',()=>{
   assert.equal(person(back,data,1).knife,41)
   assert.equal(refusal(back,data,1,116),undefined)
   const state=withHu()
+  give(state,116,1)
   equip(state,data,1,116)
   person(state,data,1).train_item=84
   const round=deserialize(serialize(state,data),data)
