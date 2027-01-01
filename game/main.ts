@@ -409,8 +409,10 @@ async function go(){
 /** The minimap shows everywhere; teleporting needs the world and no running script. */
 function openMap(){
   if(busy) return
-  openMinimap({state,data,goal:target(state,data),canTeleport:!script,
-    onTeleport:scene=>void guard(teleport(scene)),onClose:()=>{draw();prompt()}})
+  openMinimap({state,data,goal:target(state,data),canTeleport:!script&&talked(state,data),
+    onTeleport:scene=>void guard(teleport(scene)),
+    // A running dialogue keeps its line.
+    onClose:()=>{if(!script&&!busy){draw();prompt()}}})
 }
 /** Moves to a visited scene's doorstep. Only the position changes. */
 async function teleport(scene:number){

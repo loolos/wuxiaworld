@@ -28,13 +28,20 @@ function build(){
   sheet=dialog.querySelector<HTMLElement>('.mm-sheet')!
   list=dialog.querySelector<HTMLElement>('.mm-list')!
   dialog.querySelector<HTMLButtonElement>('.mm-close')!.onclick=()=>dialog!.close()
-  let drag:{x:number,y:number,ox:number,oy:number}|undefined
+  let drag:{x:number,y:number,ox:number,oy:number,moved:boolean}|undefined
+  // Capturing at once would take the click away from the marks.
+  let dragged=false
   viewport.addEventListener('pointerdown',e=>{
-    drag={x:e.clientX,y:e.clientY,ox,oy}
-    viewport.setPointerCapture(e.pointerId)
+    drag={x:e.clientX,y:e.clientY,ox,oy,moved:false}
+    dragged=false
   })
   viewport.addEventListener('pointermove',e=>{
     if(!drag) return
+    if(!drag.moved){
+      if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8) return
+      drag.moved=dragged=true
+      viewport.setPointerCapture(e.pointerId)
+    }
     ox=drag.ox+e.clientX-drag.x
     oy=drag.oy+e.clientY-drag.y
     clamp()
@@ -42,6 +49,8 @@ function build(){
   const end=()=>{drag=undefined}
   viewport.addEventListener('pointerup',end)
   viewport.addEventListener('pointercancel',end)
+  // A drag that starts on a mark must not teleport.
+  viewport.addEventListener('click',e=>{if(dragged){dragged=false;e.stopPropagation()}},true)
   document.body.append(dialog)
 }
 function clamp(){
