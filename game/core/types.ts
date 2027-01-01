@@ -10,12 +10,17 @@ export type Person={
   hurt:number,poison:number,stamina:number,inner:number,max_inner:number,inner_nature:number,
   attack:number,defense:number,lightness:number,train_points:number,item_train_points:number,
   aptitude:number,fame:number,morality:number,poison_use:number,
+  medical:number,antidote:number,anti_poison:number,fist:number,sword:number,knife:number,
+  special_weapon:number,hidden_weapon:number,wugong_common:number,poison_attack:number,double_strike:number,
+  weapon:number,armor:number,train_item:number,
   skills:[number,number][],items:[number,number][],anim:number[]
 }
+export type Item={name:string,desc:string,type:number,equip:number,skill:number,only:number,exp:number,nature:number,
+  change:number,add:Record<string,number>,need:Record<string,number>}
 export type War={name:string,map:number,exp:number,ours:number[],forced:boolean,enemies:number[]}
 /** Read-only tables decoded from the original game. */
 export type GameData={
-  people:Person[],items:string[],skills:Skill[],wars:War[]
+  people:Person[],items:Item[],skills:Skill[],wars:War[]
   scenes:{name:string,slots:Slot[],entry:Point,exits:Point[],gates:Point[]}[]
   events:Record<number,Instruction[]>
   talk:Record<number,string>

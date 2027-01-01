@@ -1,7 +1,8 @@
 // Wires input, scripts and views together. Rules live in core/, demo content in content/.
 import images from 'virtual:game-images'
 import data from 'virtual:game-data'
-import {arm,Duel,type Fighter} from './core/battle'
+import {arm,Duel,firstStrike,type Fighter} from './core/battle'
+import {train} from './core/items'
 import {directions,destination,route,targetAt} from './core/nav'
 import {pack,resumeKey,unpack,type Trail} from './core/resume'
 import {clearSave,loadSave,saveKey,serialize} from './core/save'
@@ -58,7 +59,7 @@ const roam=worldMode({canvas,data,state:()=>state,assets:()=>world,blocked:()=>!
   onGate:scene=>void guard(enterGate(scene))})
 
 const moveTo=(p:Point)=>canMove(state,data,p)
-const fighter=(id:number)=>arm(person(state,data,id),data.skills)
+const fighter=(id:number)=>arm(person(state,data,id),data.skills,data.items)
 function draw(){
   const outside=visit?undefined:state.world
   if(outside&&world) drawWorld(canvas,{state,data,assets:world,step:roam.step,goal:roam.goal,target:target(state,data)})
@@ -68,7 +69,7 @@ function draw(){
   $('#pos').textContent=visit?visit.label:(outside??state.player).x+' · '+(outside??state.player).y
   canvas.setAttribute('aria-label',name+'地图')
   $('#bag').textContent=(state.team.length?'同行 · '+state.team.map(id=>person(state,data,id).name).join('、')+'　':'')+
-    [...state.bag].map(([i,n])=>data.items[i]+' × '+n).join('　')
+    [...state.bag].map(([i,n])=>data.items[i].name+' × '+n).join('　')
 }
 /** Set once the page is about to reload. Hiding the page saves, which would undo a restart. */
 let closing=false
@@ -112,7 +113,7 @@ function prompt(){
   if(!target){const {title,text}=hint(state,data);show(title,text);return}
   const item=usable(target)
   const label=labelOf(target)
-  show(item!==undefined?useText[item]??'使用'+data.items[item]:
+  show(item!==undefined?useText[item]??'使用'+data.items[item].name:
     label&&views[state.scene].people?.includes(target.slot)?'与'+label+'交谈':isPickup(target)?'取'+(label??'物品'):'查看'+(label??'此处'))
 }
 /** On the main map the prompt points at the current goal. */
@@ -190,7 +191,7 @@ function pickUp(slot:Slot){
   prompt()
   const loot=[...state.bag].flatMap(([i,n])=>{
     const added=n-(before.get(i)??0)
-    return added>0?[data.items[i]+' × '+added]:[]
+    return added>0?[data.items[i].name+' × '+added]:[]
   })
   const change=person(state,data,HERO).morality-morality
   output.textContent='获得 '+loot.join('、')+(change?'　品德 '+(change>0?'+':'')+change:'')
@@ -295,7 +296,7 @@ async function retreat(){
 
 /** The scripts were written for group fights. Until those exist, one member fights at a time. */
 const ourSide=(war:number)=>data.wars[war].forced?data.wars[war].ours:[HERO,...state.team]
-const enemyOf=(war:number,index:number):Fighter=>arm(structuredClone(data.people[data.wars[war].enemies[index]]),data.skills)
+const enemyOf=(war:number,index:number):Fighter=>arm(structuredClone(data.people[data.wars[war].enemies[index]]),data.skills,data.items)
 async function battleImages(war:number){
   const {map,enemies}=data.wars[war]
   await loading(loadAll([warPath(map),...ourSide(war).flatMap(id=>fightImages(data.people[id],true)),
@@ -307,7 +308,7 @@ async function challenge(war:number):Promise<boolean>{
   const [id]=ourSide(war)
   if(data.wars[war].forced) restTeam(state,data)
   const hero=fighter(id),enemy=enemyOf(war,0)
-  const text=hero.name+' 对 '+enemy.name+' · '+(hero.lightness>=enemy.lightness?hero.name:enemy.name)+'先手'
+  const text=hero.name+' 对 '+enemy.name+' · '+(firstStrike(hero,enemy)===hero?hero.name:enemy.name)+'先手'
   const answer=await choose(hero,enemy,data.wars[war].map,text,['应战'],'改日再来')
   busy=false
   return answer===0
@@ -321,13 +322,15 @@ async function battle(war:number):Promise<boolean>{
     const wave=enemies.length>1?'第 '+(i+1)+'/'+enemies.length+' 名 · ':''
     const enemy=enemyOf(war,i)
     // A fallen member keeps a fifth of the bar after settling, so anyone on the side can step in.
-    const side=ourSide(war).map(fighter)
+    const ids=ourSide(war),side=ids.map(fighter)
     const pick=side.length>1?await choose(side[0],enemy,map,wave+'由谁出战？',side.map(p=>p.name+' '+p.life+'/'+p.max_life)):0
     const hero=side[pick]
     const duel=new Duel(hero,enemy,last?exp:0,state.bag.get(GINSENG)??0)
     const result=await fight(duel,map,wave,last?'':'休整再战（最多 +15 生命、+30 内力）')
     if(duel.herbs) state.bag.set(GINSENG,duel.herbs)
     else state.bag.delete(GINSENG)
+    const gained=train(state,data,ids[pick])
+    if(gained>0) notify(hero.name+' 练成 '+data.items[person(state,data,ids[pick]).train_item].name+' ×'+gained)
     if(!result){busy=false;return false}
     if(!last){
       hero.inner=Math.min(hero.max_inner,hero.inner+30)

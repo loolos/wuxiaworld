@@ -9,8 +9,24 @@ const json=path=>JSON.parse(read(path))
 const seq=n=>Array.from({length:n},(_,i)=>i+1)
 export const pad=(n,size)=>String(n).padStart(size,'0')
 const personKeys=['head','name','sex','level','exp','life','max_life','life_growth','hurt','poison','stamina','inner','max_inner',
-  'inner_nature','attack','defense','lightness','train_points','item_train_points','aptitude','fame','morality','poison_use']
+  'inner_nature','attack','defense','lightness','train_points','item_train_points','aptitude','fame','morality','poison_use',
+  'medical','antidote','anti_poison','fist','sword','knife','special_weapon','hidden_weapon','wugong_common','poison_attack',
+  'double_strike','weapon','armor','train_item']
 
+const addMap=[['add_life','life'],['add_max_life','max_life'],['add_antidote','poison'],['add_antidote2','antidote'],
+  ['add_anti_poison','anti_poison'],['add_inner','inner'],['add_max_inner','max_inner'],['add_poison_use','poison_use'],
+  ['add_poison_attack','poison_attack'],['add_stamina','stamina'],['add_attack','attack'],['add_defense','defense'],
+  ['add_lightness','lightness'],['add_medical','medical'],['add_wugong_common','wugong_common'],['add_morality','morality'],
+  ['add_fist','fist'],['add_sword','sword'],['add_knife','knife'],['add_special','special_weapon'],['add_hidden','hidden_weapon'],
+  ['add_attack_times','double_strike']]
+const needMap=[['need_attack','attack'],['need_lightness','lightness'],['need_poison_use','poison_use'],['need_medical','medical'],
+  ['need_antidote','antidote'],['need_fist','fist'],['need_sword','sword'],['need_knife','knife'],['need_special','special_weapon'],
+  ['need_hidden','hidden_weapon'],['need_aptitude','aptitude'],['need_inner','max_inner']]
+const mapped=(t,pairs)=>Object.fromEntries(pairs.filter(([orig])=>t[orig]).map(([orig,field])=>[field,t[orig]]))
+function item(t){
+  return {name:t.name,desc:t.desc,type:t.type,equip:t.equip_type,skill:t.learn_wugong,only:t.only_train_person,
+    exp:t.need_exp,nature:t.need_inner_nature,change:t.change_inner_nature,add:mapped(t,addMap),need:mapped(t,needMap)}
+}
 function person(p){
   const out=Object.fromEntries(personKeys.map(k=>[k,p[k]]))
   // Skill id 0 marks an empty slot. Item slots need a positive count and id.
@@ -48,7 +64,7 @@ export function loadData(){
   const doors=json('data/scene.json')
   return {
     people:json('data/person.json').map(person),
-    items:json('data/thing.json').map(t=>t.name),
+    items:json('data/thing.json').map(item),
     skills:json('data/wugong.json').map(w=>({name:w.name,type:w.type,cost:w.inner_cost,power:seq(10).map(i=>w['attack_'+i])})),
     wars:json('data/war.json').map(w=>({name:w.name,map:w.map,exp:w.exp,
       ours:seq(6).map(i=>Math.max(w['manual_'+i],w['auto_'+i])).filter(id=>id>=0),

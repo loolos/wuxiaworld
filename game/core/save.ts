@@ -50,7 +50,14 @@ export function deserialize(text:string,data:GameData):State|undefined{
   const visited:number[]=[]
   for(const s of [...(Array.isArray(raw.visited)?raw.visited:[]),0,raw.scene,...(raw.team?.includes(1)?[50]:[]),...(raw.slots&&'5' in raw.slots?[5]:[])])
     if(isScene(s)&&!visited.includes(s)) visited.push(s)
-  return {...raw,bag:new Map(raw.bag),slots,visited,
+  // Old saves predate some person fields; fill them from the data table so
+  // weapon/knife etc. are never undefined.
+  const people:State['people']={}
+  for(const [id,saved] of Object.entries(raw.people??{})){
+    const base=data.people[+id]
+    if(base) people[+id]={...base,...(saved as Person)}
+  }
+  return {...raw,bag:new Map(raw.bag),slots,visited,people,
     world:validWorldPoint(raw.world)?raw.world:undefined,
     door:validWorldPoint(raw.door)?raw.door:undefined}
 }

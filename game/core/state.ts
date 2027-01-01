@@ -38,7 +38,18 @@ export function person(state:State,data:GameData,id:number):Person{
 export function give(state:State,item:number,count:number){
   const n=(state.bag.get(item)??0)+count
   if(n>0) state.bag.set(item,n)
-  else state.bag.delete(item)
+  else{
+    state.bag.delete(item)
+    // Scripts take items away too; nobody may keep using one that is gone.
+    for(const p of Object.values(state.people))
+      for(const slot of ['weapon','armor','train_item'] as const) if(p[slot]===item) p[slot]=-1
+  }
+}
+/** Leave the team and clear the three equipment slots; other state is kept. */
+export function leave(state:State,id:number){
+  state.team=state.team.filter(t=>t!==id)
+  const p=state.people[id]
+  if(p) for(const slot of ['weapon','armor','train_item'] as const) p[slot]=-1
 }
 /** New members hand over what they carry, as in the original game. */
 export function join(state:State,data:GameData,id:number){
