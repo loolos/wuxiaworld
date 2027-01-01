@@ -21,6 +21,14 @@ export function stepIn(state:State,data:GameData,scene:number){
   state.player={...data.scenes[scene].entry}
   markVisited(state,scene)
 }
+/** Teleports to a visited scene's doorstep. Only moves position: no story, no entering. */
+export function warpTo(state:State,data:GameData,map:WorldMap,scene:number):boolean{
+  const at=doorstep(map,data,scene)
+  if(!at) return false
+  state.world={...at}
+  state.door=undefined
+  return true
+}
 /** The travel button. Leaving later puts the player at the doorstep of the new scene. */
 export function travelTo(state:State,trip:Trip){
   state.world=undefined

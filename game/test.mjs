@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {loadData,imagePaths} from './build/data.mjs'
 import {arm,attenuation,damage,Duel,settle} from './core/battle.ts'
 import {destination,directions,route,targetAt,walkFrame} from './core/nav.ts'
-import {canStand,cellFrom,doorstep,gateAt,isWater,parseWorld,visibleRows,worldRoute} from './core/worldmap.ts'
+import {canStand,cellFrom,doorstep,gateAt,isWater,minimapPoint,parseWorld,visibleRows,worldRoute} from './core/worldmap.ts'
 import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,join,person,slotsOf,SLOTS,visit} from './core/state.ts'
@@ -13,7 +13,7 @@ import {missing,run} from './core/vm.ts'
 import {canMove,isExit,isFloor,nearby,slotAt} from './core/world.ts'
 import {arrival,finishVisit,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
 import {enter} from './content/places.ts'
-import {bearing,goHome,shelter,stepIn,stepOut,travelTo} from './content/journey.ts'
+import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey.ts'
 
 const data=loadData()
 const playable=JSON.parse(readFileSync(new URL('./content/playable.json',import.meta.url)))
@@ -750,6 +750,25 @@ test('方向箭头与屏幕方向一致',()=>{
   const o={x:100,y:100}
   for(const [x,y,arrow] of [[10,0,'↘'],[0,10,'↙'],[-10,0,'↖'],[0,-10,'↗'],[10,-10,'→'],[-10,10,'←'],[10,10,'↓'],[-10,-10,'↑'],[0,0,'']])
     assert.equal(bearing(o,{x:100+x,y:100+y}),arrow,x+','+y)
+})
+test('minimapPoint 换算：原点与两端',()=>{
+  const view={width:1200,height:593}
+  assert.deepEqual(minimapPoint({x:0,y:0},view),{x:600,y:0})
+  const east=minimapPoint({x:479,y:0},view)
+  assert.ok(Math.abs(east.x-1200)<2,`x=${east.x}`)
+  assert.ok(Math.abs(east.y-299.5)<1,`y=${east.y}`)
+  // 胡斐居与药王庄都在底图中部偏上、下。
+  assert.ok(minimapPoint({x:85,y:93},view).y<minimapPoint({x:323,y:317},view).y)
+})
+test('warpTo 只移动到门前格，不进场景',()=>{
+  const state=newGame()
+  assert.equal(warpTo(state,data,world,50),true)
+  assert.deepEqual(state.world,{x:396,y:374})
+  assert.equal(state.scene,0)
+  assert.equal(state.door,undefined)
+  const before={...state.world}
+  assert.equal(warpTo(state,data,world,4),false)
+  assert.deepEqual(state.world,before)
 })
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)

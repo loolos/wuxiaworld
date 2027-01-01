@@ -3,6 +3,15 @@ import type {GameData,Point} from './types.ts'
 
 export const SIZE=480
 
+/**
+ * Cell -> pixel in a minimap image. The source preview is drawn in a
+ * 17280x8533 space: x = 8640 + 18*(x-y), y = 9*(x+y). Checked against the
+ * buildings at 胡斐居 (85,93) and 药王庄 (323,317); no constant needed fixing.
+ */
+export function minimapPoint(p:Point,view:{width:number,height:number}):Point{
+  return {x:(8640+18*(p.x-p.y))/17280*view.width,y:9*(p.x+p.y)/8533*view.height}
+}
+
 /** Pixel offset from the canvas centre -> cell. center is the player's cell. */
 export function cellFrom(center:Point,dx:number,dy:number):Point{
   const v=dy+8.5

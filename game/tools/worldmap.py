@@ -9,6 +9,7 @@ Output in content/world/:
               earth u16, surface u16, building u16 (little endian), flags u8.
               Tile values are atlas index + 1, and 0 means nothing to draw.
               flags: 1 = blocked, 2 = water.
+  minimap.webp  the 4320x2133 preview shrunk to width 1200, for ui/minimap.ts
 """
 import gzip
 import json
@@ -57,4 +58,7 @@ water = [any(lo <= v <= hi for lo, hi in doc["meta"]["boat_picid_ranges"]) for v
 flags = bytes((bx != 0 or by != 0) | w << 1 for bx, by, w in zip(grids["buildx"], grids["buildy"], water))
 raw = b"".join(struct.pack(f"<{len(p)}H", *p) for p in (earth, *upper)) + flags
 (OUT / "map.dat").write_bytes(gzip.compress(raw, 9, mtime=0))
-print(f"{len(used)} tiles, atlas {atlas.size}, raw {len(raw)} bytes")
+preview = Image.open(ROOT / "maps/mmap/mmap_preview_x4.png").convert("RGB")
+preview.thumbnail((1200, 1200))
+preview.save(OUT / "minimap.webp", "WEBP", quality=80, method=6)
+print(f"{len(used)} tiles, atlas {atlas.size}, raw {len(raw)} bytes, minimap {preview.size}")
