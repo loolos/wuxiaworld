@@ -841,6 +841,13 @@ test('warpTo 只移动到门前格，不进场景',()=>{
   assert.equal(warpTo(state,data,world,4),false)
   assert.deepEqual(state.world,before)
 })
+test('imagePaths 包含全部 200 张物品图标且文件都存在',()=>{
+  const root=new URL('../',import.meta.url)
+  const icons=imagePaths(data,playable).filter(p=>/^sprites\/MMAP\/(35\d\d|36\d\d|3700)\.png$/.test(p))
+  assert.equal(icons.length,200)
+  for(let i=3501;i<=3700;i++) assert.ok(icons.includes(`sprites/MMAP/${i}.png`),i)
+  for(const path of icons) assert.ok(existsSync(new URL(path,root)),path)
+})
 test('可玩内容引用的战斗、图片都已登记',()=>{
   const root=new URL('../',import.meta.url)
   for(const path of imagePaths(data,playable)) assert.ok(existsSync(new URL(path,root)),path)

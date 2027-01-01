@@ -24,6 +24,8 @@ import {loadWorld,type WorldAssets} from './ui/worldassets'
 import {worldMode} from './ui/worldmode'
 import {drawWorld} from './ui/worldview'
 import {openMinimap} from './ui/minimap'
+import {openBag} from './ui/bag'
+import {farewell} from './content/team'
 
 const $=<T extends HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 const canvas=$<HTMLCanvasElement>('canvas')
@@ -68,8 +70,10 @@ function draw(){
   $('#place').textContent=name
   $('#pos').textContent=visit?visit.label:(outside??state.player).x+' · '+(outside??state.player).y
   canvas.setAttribute('aria-label',name+'地图')
-  $('#bag').textContent=(state.team.length?'同行 · '+state.team.map(id=>person(state,data,id).name).join('、')+'　':'')+
-    [...state.bag].map(([i,n])=>data.items[i].name+' × '+n).join('　')
+  const bagParts=['行囊 ›']
+  if(state.team.length) bagParts.push('同行 · '+state.team.map(id=>person(state,data,id).name).join('、'))
+  if(state.bag.size) bagParts.push([...state.bag].map(([i,n])=>data.items[i].name+' × '+n).join('　'))
+  $('#bag').textContent=bagParts.join('　')
 }
 /** Set once the page is about to reload. Hiding the page saves, which would undo a restart. */
 let closing=false
@@ -419,6 +423,15 @@ function openMap(){
     // A running dialogue keeps its line.
     onClose:()=>{if(!script&&!busy){draw();prompt()}}})
 }
+/** The pack can be browsed while a script runs; its action buttons stay disabled then. */
+function openPack(){
+  openBag({state,data,canOperate:()=>!script&&!busy&&!visit,
+    onChange:()=>{save();draw()},
+    onLeave:id=>{const event=farewell[id];if(event!==undefined) begin(event,0)},
+    // A running dialogue keeps its line.
+    onClose:()=>{if(!script&&!busy){draw();prompt()}},
+    notify})
+}
 /** Moves to a visited scene's doorstep. Only the position changes. */
 async function teleport(scene:number){
   stopWalking()
@@ -571,6 +584,7 @@ async function init(){
     }
   })
   travel.onclick=()=>void guard(go())
+  $('#bag').addEventListener('click',openPack)
   $('#map').onclick=openMap
   rest.onclick=takeRest
   update.onclick=()=>void checkUpdate(true)
@@ -588,6 +602,12 @@ async function init(){
   window.onkeydown=e=>{
     if(document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey) return
     const key=e.key.toLowerCase()
+    if(key==='b'){
+      const active=document.activeElement as HTMLElement|null
+      if(active&&(active.tagName==='INPUT'||active.tagName==='TEXTAREA'||active.tagName==='SELECT'||active.isContentEditable)) return
+      openPack()
+      return
+    }
     const index=Math.max(keys.indexOf(key),arrows.indexOf(key))
     if(key==='r') restart()
     if(index>=0){

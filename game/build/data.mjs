@@ -93,6 +93,8 @@ export function imagePaths(data,playable){
   const paths=new Set()
   for(const id of playable.scenes) paths.add(atlasPath(id))
   for(let i=2501;i<=2528;i++) paths.add(`sprites/MMAP/${i}.png`)
+  // Item icons: sprites/MMAP/3501 + item id, for all 200 items.
+  for(let i=3501;i<=3700;i++) paths.add(`sprites/MMAP/${i}.png`)
   for(const file of readdirSync(new URL('sprites/HDGRP/',root))) if(file.endsWith('.png')) paths.add('sprites/HDGRP/'+file)
   const fighters=new Set(playable.fighters)
   for(const id of playable.wars){

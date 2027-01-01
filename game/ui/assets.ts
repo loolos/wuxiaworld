@@ -31,6 +31,7 @@ export async function loadGrids():Promise<Int16Array>{
 export const scenePath=(id:number)=>'game/content/scenes/scene_'+String(id).padStart(3,'0')+'.png'
 export const warPath=(map:number)=>'maps/war/war_'+String(map).padStart(3,'0')+'.png'
 export const facePath=(id:number)=>'sprites/HDGRP/'+String(id).padStart(4,'0')+'.png'
+export const itemPath=(id:number)=>'sprites/MMAP/'+(3501+id)+'.png'
 /** Sheets hold four directions per attack type: ↗ ↘ ↖ ↙. */
 export function fightPaths(p:{head:number,anim:number[]},direction:number){
   const n=p.anim.find(v=>v>0)??0
