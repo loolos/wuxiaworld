@@ -1,18 +1,18 @@
-import {give,person,type State} from './state.ts'
+import {bounded,give,person,type State} from './state.ts'
 import type {GameData,Person} from './types'
 import {learn} from './vm.ts'
 
 export type EquipSlot='weapon'|'armor'|'train_item'
 const SLOTS:EquipSlot[]=['weapon','armor','train_item']
 const LABELS:Record<string,string>={attack:'攻击',defense:'防御',lightness:'轻功',poison_use:'用毒',medical:'医术',
-  antidote:'解毒',fist:'拳掌',sword:'御剑',knife:'刀法',special_weapon:'特殊武器',hidden_weapon:'暗器',
+  antidote:'解毒',fist:'拳掌',sword:'御剑',knife:'耍刀',special_weapon:'特殊兵器',hidden_weapon:'暗器',
   aptitude:'资质',max_inner:'内力上限',life:'生命',inner:'内力',max_life:'生命上限',poison:'中毒',
-  stamina:'体力',morality:'品德',wugong_common:'武功修为',poison_attack:'毒功',anti_poison:'抗毒',double_strike:'左右互搏'}
+  stamina:'体力',morality:'品德',wugong_common:'武学常识',poison_attack:'攻击带毒',anti_poison:'抗毒',double_strike:'左右互搏'}
 const label=(field:string)=>LABELS[field]??field
 /** Upper bound for a person field: the two maxima go to 999, double strikes to 1, the rest to 100. */
 const capOf=(field:string)=>field==='double_strike'?1:field==='max_life'||field==='max_inner'?999:100
 const rec=(p:Person):Record<string,number>=>p as unknown as Record<string,number>
-const clamp=(n:number,field:string)=>Math.max(0,Math.min(capOf(field),n))
+const raised=(p:Person,field:string,delta:number)=>bounded(rec(p)[field],delta,capOf(field))
 
 /** The hero (0) and current team members may use items; everyone else is refused. */
 export function member(state:State,id:number){
@@ -50,7 +50,7 @@ export function refusal(state:State,data:GameData,id:number,item:number):string|
 }
 export function equip(state:State,data:GameData,id:number,item:number):boolean{
   const it=data.items[item]
-  if(!it||refusal(state,data,id,item)) return false
+  if(!it||!state.bag.has(item)||refusal(state,data,id,item)) return false
   const slot:EquipSlot|undefined=it.type===1?(it.equip===0?'weapon':it.equip===1?'armor':undefined):it.type===2?'train_item':undefined
   if(!slot) return false
   // One user per item: the previous holder loses the corresponding slot.
@@ -79,14 +79,15 @@ export function take(state:State,data:GameData,id:number,item:number):Record<str
   const p=person(state,data,id)
   const changes:Record<string,number>={}
   const apply=(field:string,delta:number)=>{
-    const next=field==='life'?Math.max(0,Math.min(p.max_life,p.life+delta))
-      :field==='inner'?Math.max(0,Math.min(p.max_inner,p.inner+delta)):clamp(rec(p)[field]+delta,field)
+    const next=field==='life'?bounded(p.life,delta,p.max_life)
+      :field==='inner'?bounded(p.inner,delta,p.max_inner):raised(p,field,delta)
     if(next!==rec(p)[field]){changes[field]=next-rec(p)[field];rec(p)[field]=next}
   }
   // Caps first: adding life or inner is then limited by the new maxima.
   for(const field of ['max_life','max_inner'] as const) if(it.add[field]) apply(field,it.add[field])
   for(const [field,delta] of Object.entries(it.add)) if(field!=='max_life'&&field!=='max_inner') apply(field,delta)
-  if(changes.life) apply('hurt',-Math.floor(changes.life/10))
+  // Wounds heal by the strength of the medicine, even at full life.
+  if(it.add.life>0) apply('hurt',-Math.floor(it.add.life/10))
   if(!Object.keys(changes).length) return {}
   give(state,item,-1)
   return changes
@@ -100,7 +101,7 @@ export function trainNeed(state:State,data:GameData,id:number):number|undefined{
   const coeff=7-Math.floor(p.aptitude/15)
   if(it.skill>=0){
     const known=p.skills.find(s=>s[0]===it.skill)
-    if(known&&known[1]>=900) return undefined
+    if(known?known[1]>=900:p.skills.length>=10) return undefined
     const level=known?Math.floor(known[1]/100)+1:0
     return it.exp*coeff*Math.max(1,level)
   }
@@ -121,7 +122,7 @@ export function train(state:State,data:GameData,id:number):number{
     count++
     if(it.skill>=0) learn(p.skills,it.skill)
     for(const field of ['max_life','max_inner'] as const) if(it.add[field]){
-      const next=clamp(rec(p)[field]+it.add[field],field)
+      const next=raised(p,field,it.add[field])
       if(next!==rec(p)[field]){
         const delta=next-rec(p)[field]
         rec(p)[field]=next
@@ -129,7 +130,7 @@ export function train(state:State,data:GameData,id:number):number{
       }
     }
     for(const [field,delta] of Object.entries(it.add))
-      if(field!=='max_life'&&field!=='max_inner') rec(p)[field]=clamp(rec(p)[field]+delta,field)
+      if(field!=='max_life'&&field!=='max_inner') rec(p)[field]=raised(p,field,delta)
     if(it.change===2) p.inner_nature=2
   }
   return count

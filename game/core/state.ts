@@ -35,6 +35,9 @@ export function visit(state:State,scene:number){
 export function person(state:State,data:GameData,id:number):Person{
   return state.people[id]??=structuredClone(data.people[id])
 }
+/** Adds within 0..max. Levels may lift a value past max, and a gain must not pull it back down. */
+export const bounded=(now:number,delta:number,max:number)=>
+  Math.max(0,delta>0?Math.max(now,Math.min(max,now+delta)):now+delta)
 export function give(state:State,item:number,count:number){
   const n=(state.bag.get(item)??0)+count
   if(n>0) state.bag.set(item,n)

@@ -1,5 +1,5 @@
 import {fromScript} from './nav.ts'
-import {give,join,leave,person,slotsOf,type State} from './state.ts'
+import {bounded,give,join,leave,person,slotsOf,type State} from './state.ts'
 import {tileAt} from './world.ts'
 import type {GameData,Slot,Trigger} from './types'
 
@@ -39,7 +39,6 @@ export function* run(ctx:Context,event:number):Script{
   }
   const has=(item:number)=>state.bag.has(item)
   const who=(id:number)=>person(state,data,id)
-  const cap=(n:number,max:number)=>Math.max(0,Math.min(max,n))
   const script=data.events[event]
   if(!script) throw Error('未知事件 '+event)
   let skip=0
@@ -99,7 +98,7 @@ export function* run(ctx:Context,event:number):Script{
       case 30: state.player={x:c,y:d}; break
       case 31: skip=(state.bag.get(MONEY)??0)>=a?b:c; break
       case 33: learn(who(a).skills,b); break
-      case 34: who(a).aptitude=cap(who(a).aptitude+b,100); break
+      case 34: who(a).aptitude=bounded(who(a).aptitude,b,100); break
       case 35:{
         const skills=who(a).skills
         if(b>=0&&b<skills.length) skills[b]=[c,d]
@@ -107,7 +106,7 @@ export function* run(ctx:Context,event:number):Script{
         break
       }
       case 36: skip=who(0).sex===a?b:c; break
-      case 37: who(0).morality=cap(who(0).morality+a,100); yield {type:'morality',delta:a}; break
+      case 37: who(0).morality=bounded(who(0).morality,a,100); yield {type:'morality',delta:a}; break
       case 38:{
         const scene=sceneOf(a)
         for(let y=0;y<64;y++) for(let x=0;x<64;x++)
@@ -124,17 +123,17 @@ export function* run(ctx:Context,event:number):Script{
         break
       }
       case 42: skip=state.team.some(id=>who(id).sex===1)?a:b; break
-      case 45: who(a).lightness=cap(who(a).lightness+b,100); break
+      case 45: who(a).lightness=bounded(who(a).lightness,b,100); break
       case 46:{
         const p=who(a)
-        p.max_inner=cap(p.max_inner+b,999)
+        p.max_inner=bounded(p.max_inner,b,999)
         p.inner=p.max_inner
         break
       }
-      case 47: who(a).attack=cap(who(a).attack+b,100); break
+      case 47: who(a).attack=bounded(who(a).attack,b,100); break
       case 48:{
         const p=who(a)
-        p.max_life=cap(p.max_life+b,999)
+        p.max_life=bounded(p.max_life,b,999)
         p.life=p.max_life
         break
       }
