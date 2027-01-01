@@ -18,8 +18,8 @@ export const visits:Visit[]=[
   {event:30,label:'驰援苗家',scene:24,x:35,y:31,slot:0,reward:'前往药王庄求解药'},
   {event:39,label:'药王庄求医',scene:49,x:29,y:22,slot:2,reward:''},
   {event:41,label:'交七心海棠',scene:49,x:29,y:22,slot:2,item:158,reward:'获得苗人凤眼毒解药'},
-  {event:32,label:'为苗大侠治眼',scene:24,x:34,y:31,slot:8,item:137,reward:'交付解药'},
-  {event:33,label:'胡苗决战',scene:24,x:34,y:31,slot:8,reward:'获得冷月宝刀与《飛狐外傳》'}
+  {event:32,label:'为苗大侠治眼',scene:24,x:18,y:24,slot:8,item:137,reward:'交付解药'},
+  {event:33,label:'胡苗决战',scene:24,x:18,y:24,slot:8,reward:'获得冷月宝刀与《飛狐外傳》'}
 ]
 export function ready(index:number,bag:Map<number,number>){
   const visit=visits[index]
@@ -27,6 +27,8 @@ export function ready(index:number,bag:Map<number,number>){
 }
 export function openVisit(state:State,data:GameData,index=state.chapter):Script{
   const {scene,slot,item,event}=visits[index]
+  // Walking out of the yard used to move Miao Renfeng indoors. Visits never walk out.
+  if(event===32&&slotsOf(state,data,scene)[slot].anim[0]<=0) Array.from(run({state,data,scene,slot:9},35))
   return run({state,data,scene,slot,used:item,skip:skippedInVisit},event)
 }
 /** Condenses training between visits until the full cultivation system exists. */

@@ -19,7 +19,7 @@ const ordered=({slot,x,y,block,triggers:t,anim}:Slot)=>[slot,x,y,block,t.空格?
 
 /** Figures that leave once a slot's event is over: [scene, slot of the event, figures].
  *  Versions without the original slot table never saved that they had left. */
-const gone:[number,number,number[]][]=[[5,0,[1,2]],[5,6,[3,4,5]],[24,0,[2,3,4,5,6,7]],[50,0,[8]]]
+const gone:[number,number,number[]][]=[[5,0,[1,2]],[5,6,[3,4,5]],[24,0,[1,2,3,4,5,6,7]],[50,0,[8]]]
 function mergeSlots(data:GameData,scene:number,changed:Slot[]){
   const list=initialSlots(data,scene)
   for(const {slot,x,y,block,triggers,anim} of changed){
@@ -31,7 +31,7 @@ function mergeSlots(data:GameData,scene:number,changed:Slot[]){
   }
   for(const [at,event,figures] of gone){
     if(at!==scene||list[event].triggers.路过!==undefined) continue
-    for(const slot of figures) if(!changed.some(s=>s.slot===slot)) Object.assign(list[slot],{block:0,anim:[-1,-1,-1,0]})
+    for(const slot of figures) if(!changed.some(s=>s.slot===slot)) Object.assign(list[slot],{block:0,triggers:{},anim:[-1,-1,-1,0]})
   }
   return list
 }
