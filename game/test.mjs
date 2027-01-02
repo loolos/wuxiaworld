@@ -14,6 +14,7 @@ import {missing,run} from './core/vm.ts'
 import {picture} from './core/scene.ts'
 import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
 import {arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {blades} from './content/books.ts'
 import {views} from './content/scenes.ts'
 import {farewell,mayLeave} from './content/team.ts'
 import {enter} from './content/places.ts'
@@ -1113,7 +1114,8 @@ test('事件 821 开放世界：98 个场景，不含 75、80',()=>{
   assert.ok(!state.opened.includes(75)&&!state.opened.includes(80))
   for(const scene of [5,24,49,50,64]) assert.deepEqual(enter(state,data,scene),{kind:'scene',scene})
   assert.deepEqual(enter(state,data,1),{kind:'closed',text:'此处尚未开放'})
-  assert.equal(target(state,data),undefined)
+  // 11b: once the world is open, target() follows the 鴛鴦刀 chain.
+  assert.equal(target(state,data),59)
   play(event(state,950,0))
   assert.deepEqual(state.team,[])
   for(const scene of [5,24,49,50,64]) assert.deepEqual(enter(state,data,scene),{kind:'scene',scene})
@@ -1233,6 +1235,165 @@ test('程灵素在 fighters 里，战斗图片已登记且文件存在',()=>{
   const paths=imagePaths(data,playable).filter(p=>p.startsWith('sprites/FIGHT002/'))
   assert.ok(paths.length>0)
   for(const path of paths) assert.ok(existsSync(new URL('../'+path,import.meta.url)),path)
+})
+const openedState=()=>{
+  const s=twoBooks()
+  s.scene=64
+  play(event(s,821,0))
+  return s
+}
+test('blades() 标准答案表',()=>{
+  const make=()=>{
+    const s=newGame()
+    s.scene=79
+    return s
+  }
+  const inserted=(s,slot)=>{delete slotsOf(s,data,79)[slot].triggers.物品}
+  assert.equal(blades(make(),data),59,'两把刀都没有')
+  {const s=make();give(s,187,1);assert.equal(blades(s,data),5,'只有鴛刀')}
+  {const s=make();give(s,188,1);assert.equal(blades(s,data),59,'只有鴦刀')}
+  {const s=make();give(s,187,1);give(s,188,1);assert.equal(blades(s,data),79,'两把都有')}
+  {const s=make();inserted(s,0);assert.equal(blades(s,data),5,'鴛刀已插入，没有鴦刀')}
+  {const s=make();inserted(s,1);give(s,187,1);assert.equal(blades(s,data),79,'鴦刀已插入，行囊里有鴛刀')}
+  {const s=make();inserted(s,0);inserted(s,1);assert.equal(blades(s,data),79,'门已开，书未取')}
+  {const s=make();give(s,157,1);assert.equal(blades(s,data),undefined,'已得书')}
+  {const s=make();delete slotsOf(s,data,79)[2].triggers.空格;assert.equal(blades(s,data),undefined,'宝箱已取')}
+})
+test('世界开放后 target() 与 hint() 跟随鴛鴦刀',()=>{
+  const s=openedState()
+  assert.equal(target(s,data),59)
+  s.world={x:84,y:93}
+  assert.deepEqual(trips(s,data).map(t=>t.scene),[59])
+  delete s.world
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'鴛刀据说在田伯光居'})
+  s.scene=59
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'木箱在（14, 32）'})
+  give(s,187,1)
+  assert.equal(target(s,data),5)
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'鴦刀在雪山山洞的密室'})
+  s.scene=5
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'密室第三只宝箱（19, 14）'})
+  give(s,188,1)
+  assert.equal(target(s,data),79)
+  assert.deepEqual(hint(s,data),{title:'已得《雪山飛狐》',text:'密室中还有四只宝箱，取完可回胡斐居'})
+  s.scene=79
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'石门未开：刀孔在（25, 39）和（22, 39）'})
+  s.tiles[79]={'1,23,39':0,'1,24,39':0}
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'内洞宝箱（21, 12）'})
+  s.scene=0
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'带两把刀去北方的山洞'})
+  give(s,157,1)
+  assert.equal(target(s,data),undefined)
+  assert.deepEqual(hint(s,data),{title:'已得 3 本天书',text:''})
+})
+test('田伯光居与山洞真实寻路步数',()=>{
+  const state=Object.assign(newGame(),{scene:59,player:{x:24,y:43}})
+  assert.equal(route(state.player,slotsOf(state,data,59)[1],p=>canMove(state,data,p),1).length,20)
+  assert.equal(route(state.player,slotsOf(state,data,59)[0],p=>canMove(state,data,p),1).length,34)
+  const cave=Object.assign(newGame(),{scene:79,player:{...data.scenes[79].entry}})
+  const before=[0,1,4,5].map(slot=>route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length)
+  assert.deepEqual(before,[11,8,10,31])
+  for(const slot of [2,3,6]) assert.equal(route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length,0,'开门前 '+slot)
+  cave.tiles[79]={'1,23,39':0,'1,24,39':0}
+  assert.deepEqual([2,3,6].map(slot=>route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length),[54,49,47])
+})
+test('两种插刀顺序都开门，行囊里没有 187、188，存档往返后能继续',()=>{
+  for(const first of [187,188]){
+    const second=first===187?188:187
+    const state=newGame()
+    state.scene=79
+    give(state,187,1);give(state,188,1)
+    const firstEvent=first===187?647:649,secondEvent=first===187?650:648
+    const firstSlot=first===187?0:1,secondSlot=first===187?1:0
+    play(event(state,firstEvent,firstSlot,{used:first}))
+    assert.equal(state.bag.has(first),false)
+    // The first hole's triggers are cleared; the other hole's trigger advances by one.
+    assert.equal(slotsOf(state,data,79)[firstSlot].triggers.物品,undefined)
+    assert.equal(slotsOf(state,data,79)[secondSlot].triggers.物品,secondEvent)
+    assert.equal(state.tiles[79],undefined)
+    // Only one blade inserted: a save/load round trip keeps the state.
+    const back=deserialize(serialize(state,data),data)
+    assert.equal(blades(back,data),79)
+    assert.equal(slotsOf(back,data,79)[firstSlot].triggers.物品,undefined)
+    assert.equal(slotsOf(back,data,79)[secondSlot].triggers.物品,secondEvent)
+    play(event(back,secondEvent,secondSlot,{used:second}))
+    assert.equal(back.bag.has(187),false)
+    assert.equal(back.bag.has(188),false)
+    assert.deepEqual(back.tiles[79],{'1,23,39':0,'1,24,39':0})
+    assert.equal(slotsOf(back,data,79)[0].triggers.物品,undefined)
+    assert.equal(slotsOf(back,data,79)[1].triggers.物品,undefined)
+  }
+})
+test('田伯光三种结果：同行、拒绝后战斗、队伍满员，战败 yield defeat',()=>{
+  const joined=newGame();joined.scene=59;joined.team=[1]
+  play(event(joined,304,0),()=>true)
+  assert.deepEqual(joined.team,[1,29])
+  assert.equal(person(joined,data,0).morality,44)
+  assert.deepEqual(slotsOf(joined,data,59)[0].triggers,{})
+  assert.equal(slotsOf(joined,data,59)[0].block,0)
+  const won=newGame();won.scene=59;won.team=[1]
+  const wonLog=play(event(won,304,0),v=>v.type==='battle'||v.about==='battle')
+  assert.ok(wonLog.some(c=>c.type==='battle'&&c.war===53))
+  assert.equal(slotsOf(won,data,59)[0].triggers.空格,305)
+  assert.equal(person(won,data,0).fame,1)
+  const declined=newGame();declined.scene=59;declined.team=[1]
+  const declinedLog=play(event(declined,304,0),()=>false)
+  assert.ok(!declinedLog.some(c=>c.type==='battle'))
+  assert.equal(slotsOf(declined,data,59)[0].triggers.空格,306)
+  const full=newGame();full.scene=59;full.team=[1,2,9,16,17]
+  assert.ok(lines(play(event(full,304,0),()=>true)).includes(175))
+  assert.deepEqual(full.team,[1,2,9,16,17])
+  const lost=newGame();lost.scene=59;lost.team=[1]
+  const lostLog=play(event(lost,304,0),v=>v.type==='ask'&&v.about==='battle')
+  assert.ok(lostLog.some(c=>c.type==='defeat'))
+  assert.deepEqual(lost.team,[1])
+})
+test('田伯光战斗 53 与人物 29 已登记，战斗图片文件存在',()=>{
+  assert.ok(playable.wars.includes(53))
+  assert.ok(playable.fighters.includes(29))
+  const paths=imagePaths(data,playable).filter(p=>p.startsWith('sprites/FIGHT029/'))
+  assert.ok(paths.length>0)
+  for(const path of paths) assert.ok(existsSync(new URL('../'+path,import.meta.url)),path)
+})
+test('从 11a 结束状态：真实寻路取两把刀、插刀、拿《鴛鴦刀》',()=>{
+  let state=openedState()
+  assert.equal(target(state,data),59)
+  state.scene=59
+  state.player={...data.scenes[59].entry}
+  assert.ok(reach(state,slotsOf(state,data,59)[1],1).ok)
+  play(event(state,918,1))
+  assert.deepEqual([state.bag.get(187),state.bag.get(105)],[1,5])
+  assert.equal(blades(state,data),5)
+  state.scene=5
+  state.player={x:17,y:47}
+  assert.ok(reach(state,{x:22,y:37}).seen.includes(0))
+  play(event(state,49,0))
+  play(event(state,51,7))
+  assert.ok(reach(state,{x:20,y:22}).seen.includes(6))
+  play(event(state,50,6))
+  play(event(state,53,8,{used:135}))
+  assert.ok(reach(state,slotsOf(state,data,5)[11],1).ok)
+  play(event(state,56,11))
+  assert.equal(state.bag.get(188),1)
+  assert.equal(blades(state,data),79)
+  state=deserialize(serialize(state,data),data)
+  state.scene=79
+  state.player={...data.scenes[79].entry}
+  assert.ok(reach(state,slotsOf(state,data,79)[0],1).ok)
+  play(event(state,647,0,{used:187}))
+  assert.equal(state.bag.has(187),false)
+  state=deserialize(serialize(state,data),data)
+  assert.equal(blades(state,data),79)
+  assert.equal(slotsOf(state,data,79)[1].triggers.物品,650)
+  assert.ok(reach(state,slotsOf(state,data,79)[1],1).ok)
+  play(event(state,650,1,{used:188}))
+  assert.equal(state.bag.has(188),false)
+  assert.deepEqual(state.tiles[79],{'1,23,39':0,'1,24,39':0})
+  assert.ok(reach(state,slotsOf(state,data,79)[2],1).ok)
+  play(event(state,651,2))
+  assert.equal(state.bag.get(157),1)
+  assert.equal(blades(state,data),undefined)
+  assert.equal(target(state,data),undefined)
 })
 test('事件 951 队伍已满时出现对白 175，人数不变',()=>{
   const state=newGame()

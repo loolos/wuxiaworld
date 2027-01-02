@@ -3,6 +3,7 @@ import {settle} from '../core/battle.ts'
 import {run,type Script} from '../core/vm.ts'
 import {newState,person,slotsOf,type State} from '../core/state.ts'
 import type {GameData,Point} from '../core/types'
+import {blades} from './books.ts'
 
 export const HERO=0,HU=1
 export const start:{scene:number,player:Point}={scene:0,player:{x:24,y:20}}
@@ -58,6 +59,8 @@ export const talked=(state:State,data:GameData)=>state.team.includes(HU)||slotsO
 export function free(state:State){return state.bag.has(145)||state.opened.length>0}
 /** Current target scene. Undefined when there is no target. */
 export function target(state:State,data:GameData):number|undefined{
+  // Once the world is open the 鴛鴦刀 chain is the only fixed goal.
+  if(state.opened.length) return blades(state,data)
   // Hu Fei has gone home after the story: go fetch him, unless the last book is in hand.
   if(!state.team.includes(HU)&&state.chapter>=visits.length)
     return state.bag.has(145)?(state.opened.length?undefined:64):0
@@ -95,6 +98,17 @@ export function arrival(state:State,data:GameData):{event:number,slot:number}|un
 export function hint(state:State,data:GameData):{title:string,text:string}{
   const {bag,scene,chapter,player}=state
   if(scene===50&&chapter<visits.length) return {title:bag.has(133)?'已得刀谱 · 回胡斐居交还':'靠近刀谱（20, 18）',text:bag.has(133)?'从院门（43, 34）离开，或点上方按钮':''}
+  if(state.opened.length){
+    const goal=target(state,data)
+    // In scene 5 only a target of 5 itself uses the blades hint.
+    if(goal!==undefined&&(scene!==5||goal===5)){
+      const count=[144,145,146,147,148,149,150,151,152,153,154,155,156,157].filter(id=>bag.has(id)).length
+      const title='寻找鴛鴦刀 · 已得 '+count+' 本天书'
+      if(goal===59) return {title,text:scene===59?'木箱在（14, 32）':'鴛刀据说在田伯光居'}
+      if(goal===5) return {title,text:scene===5?'密室第三只宝箱（19, 14）':'鴦刀在雪山山洞的密室'}
+      if(goal===79) return {title,text:scene!==79?'带两把刀去北方的山洞':state.tiles[79]?.['1,23,39']===0?'内洞宝箱（21, 12）':'石门未开：刀孔在（25, 39）和（22, 39）'}
+    }
+  }
   if(scene===5){
     if(bag.has(145)) return {title:'已得《雪山飛狐》',text:'密室中还有四只宝箱，取完可回胡斐居'}
     const slots=slotsOf(state,data)
@@ -112,5 +126,5 @@ export function hint(state:State,data:GameData):{title:string,text:string}{
   if(chapter>=visits.length) return {title:'胡斐在家中等候',text:''}
   return {title:'靠近胡斐　'+(player.x>24?'↖':player.x<24?'↘':'')+(player.y>19?'↗':player.y<19?'↙':''),text:''}
 }
-export const useText:Record<number,string>={133:'交还两页刀法',135:'将闖王軍刀嵌入石壁'}
+export const useText:Record<number,string>={133:'交还两页刀法',135:'将闖王軍刀嵌入石壁',187:'将鴛刀插入刀孔',188:'将鴦刀插入刀孔'}
 export const newGame=()=>newState(start)
