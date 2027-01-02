@@ -1,5 +1,6 @@
 import urls from 'virtual:game-images'
 import gridsUrl from '../../maps/grids/scenes.dat?url'
+import fieldsUrl from '../../maps/grids/wars.dat?url'
 
 const cache=new Map<string,Promise<HTMLImageElement>>()
 const ready=new Map<string,HTMLImageElement>()
@@ -22,11 +23,14 @@ export function load(path:string):Promise<HTMLImageElement>{
 export const loadAll=(paths:string[])=>Promise.all(paths.map(load))
 /** Only for images that a finished load() has promised. */
 export const image=(path:string)=>ready.get(path)
-/** All scene grids in one 120 KB file, needed before anything can walk or be drawn. */
-export async function loadGrids():Promise<Int16Array>{
-  const response=await fetch(gridsUrl)
-  if(!response.ok) throw Error('场景数据下载失败 '+response.status)
-  return new Int16Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+/** All scene and battlefield grids, 140 KB together, needed before anything can walk or be drawn. */
+export async function loadGrids():Promise<{grids:Int16Array,fields:Int16Array}>{
+  const [grids,fields]=await Promise.all([gridsUrl,fieldsUrl].map(async url=>{
+    const response=await fetch(url)
+    if(!response.ok) throw Error('场景数据下载失败 '+response.status)
+    return new Int16Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  }))
+  return {grids,fields}
 }
 export const scenePath=(id:number)=>'game/content/scenes/scene_'+String(id).padStart(3,'0')+'.png'
 export const warPath=(map:number)=>'maps/war/war_'+String(map).padStart(3,'0')+'.png'

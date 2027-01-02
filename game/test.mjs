@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {existsSync,readFileSync} from 'node:fs'
+import {existsSync,readdirSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {loadData,imagePaths} from './build/data.mjs'
 import {arm,attenuation,damage,Duel,firstStrike,settle} from './core/battle.ts'
@@ -11,6 +11,8 @@ import {pack,unpack} from './core/resume.ts'
 import {clearSave,deserialize,legacyKey,loadSave,saveKey,serialize} from './core/save.ts'
 import {checkpoint,give,join,leave,person,slotsOf,SLOTS,visit} from './core/state.ts'
 import {missing,run} from './core/vm.ts'
+import {act,aims,area,autoplay,choose,distance,finish,move,movesOf,onTurn,reach as walkable,RULES,setup,solid,stepsOf,unitAt} from './core/tactics.ts'
+import {effectPaths,effects} from './content/effects.ts'
 import {picture} from './core/scene.ts'
 import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
 import {arrival,finishVisit,hint,newGame,openVisit,placeName,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
@@ -1470,4 +1472,178 @@ test('旧存档缺新字段时补齐，往返后装备保留',()=>{
   const round=deserialize(serialize(state,data),data)
   assert.equal(person(round,data,1).weapon,116)
   assert.equal(person(round,data,1).train_item,84)
+})
+
+// ---- group battles ----
+
+const seeded=seed=>()=>{
+  seed=seed+0x6D2B79F5>>>0
+  let t=Math.imul(seed^seed>>>15,1|seed)
+  t=t+Math.imul(t^t>>>7,61|t)^t
+  return ((t^t>>>14)>>>0)/4294967296
+}
+const fresh=p=>Object.assign(p,{life:p.max_life,inner:p.max_inner,stamina:100,hurt:0,poison:0})
+/** A rested party as the story has it: the hero won the first match, then `chapter` visits. */
+const party=(chapter,hu=true)=>{
+  const state=newGame()
+  settle(person(state,data,0),190,()=>.5)
+  if(hu) join(state,data,1)
+  replayVisits(state,data,chapter)
+  for(const id of [0,...state.team]) fresh(person(state,data,id))
+  return state
+}
+test('群战站位：所有人都站得住、走得通',()=>{
+  const state=newGame()
+  for(const id of [1,37,53,58,49]) join(state,data,id)
+  data.wars.forEach((war,id)=>{
+    assert.equal(war.enemies.length,war.enemyPlaces.length)
+    const b=setup(state,data,id,war.forced?war.ours:[0,...state.team],seeded(1))
+    const cells=new Set(b.units.map(u=>u.x+','+u.y))
+    assert.equal(cells.size,b.units.length,war.name)
+    for(const u of b.units) assert.equal(solid(data,b.map,u),false,war.name)
+    const seen=new Set([b.units[0].x+','+b.units[0].y]),open=[b.units[0]]
+    for(const p of open) for(const [x,y] of directions){
+      const q={x:p.x+x,y:p.y+y}
+      if(!seen.has(q.x+','+q.y)&&!solid(data,b.map,q)){seen.add(q.x+','+q.y);open.push(q)}
+    }
+    for(const u of b.units) assert.ok(seen.has(u.x+','+u.y),war.name+' '+u.person.name)
+  })
+})
+test('群战移动：步数、停在敌人身旁、不穿人',()=>{
+  const state=party(6),b=setup(state,data,3,[0,1],seeded(1))
+  const hu=b.units[1],foe=b.units.find(u=>u.side)
+  assert.equal(stepsOf(hu),Math.min(RULES.maxSteps,Math.floor(hu.person.lightness/15)+1))
+  assert.equal(stepsOf({...b.units[0],person:{...b.units[0].person,lightness:5}}),2)
+  const spots=walkable(b,data,hu)
+  for(const s of spots){
+    assert.ok(s.steps<=stepsOf(hu))
+    if(s.steps) assert.equal(unitAt(b,s),undefined)
+    // Nobody walks on from a cell next to an enemy.
+    if(s.from?.steps) assert.ok(b.units.every(u=>!u.side||distance(u,s.from)>1))
+  }
+  const to=spots.at(-1),path=move(b,data,hu,to)
+  assert.equal(path.length,to.steps)
+  assert.deepEqual([hu.x,hu.y],[to.x,to.y])
+  assert.throws(()=>move(b,data,hu,foe))
+})
+test('四种攻击范围',()=>{
+  const from={x:10,y:10},shape=(kind,range,blast=0)=>({area:kind,range,blast})
+  const cells=(m,t)=>area(m,from,t).map(p=>[p.x,p.y])
+  assert.deepEqual(cells(shape(0,3),{x:12,y:11}),[[12,11]])
+  assert.deepEqual(cells(shape(1,3),{x:10,y:12}),[[10,11],[10,12],[10,13]])
+  assert.equal(cells(shape(2,2),from).length,8)
+  assert.equal(cells(shape(3,4,1),{x:12,y:12}).length,9)
+  // Skills of each kind exist, and ranges grow with the level.
+  for(const kind of [0,1,2,3]) assert.ok(data.skills.some(s=>s.area===kind))
+  for(const s of data.skills) assert.ok(s.range.every((r,i)=>r>0&&(!i||r>=s.range[i-1])),s.name)
+})
+test('群战行动：格挡减伤并反击，等待一次，内力体力不足',()=>{
+  const state=party(0),b=setup(state,data,2,[1],seeded(1))
+  const hu=b.units[0],yan=b.units[1]
+  Object.assign(yan,{x:hu.x+1,y:hu.y})
+  b.queue=[0,1]
+  act(b,state,data,{type:'wait'})
+  assert.deepEqual(b.queue,[1,0])
+  b.queue=[0,1]
+  assert.throws(()=>act(b,state,data,{type:'wait'}))
+  const inner=hu.person.inner
+  act(b,state,data,{type:'guard'})
+  assert.equal(hu.person.inner,inner-RULES.guardCost)
+  const [attack,hit,back]=act(b,state,data,{type:'attack',slot:0,target:hu},()=>.5)
+  assert.equal(attack.type,'attack')
+  assert.deepEqual([hit.to,hit.guarded,hit.counter],[0,true,false])
+  assert.ok(hit.amount<=5)
+  assert.deepEqual([back.by,back.to,back.counter],[0,1,true])
+  assert.equal(hu.person.inner,inner-RULES.guardCost,'反击不耗内力')
+  b.queue=[0,1]
+  hu.person.inner=0
+  assert.equal(movesOf(data,hu)[0].power,0)
+  assert.throws(()=>act(b,state,data,{type:'guard'}))
+  hu.person.stamina=9
+  assert.throws(()=>act(b,state,data,{type:'attack',slot:0,target:yan}))
+  // Resting ends the stance.
+  act(b,state,data,{type:'rest'})
+  assert.equal(hu.guard,false)
+})
+test('群战用药：只有队员能用行囊，没有作用时不消耗回合',()=>{
+  const state=party(0),b=setup(state,data,2,[0,1],seeded(1))
+  b.queue=[0,1,2]
+  give(state,3,1)
+  const count=state.bag.get(3)
+  assert.throws(()=>act(b,state,data,{type:'item',item:3}))
+  assert.deepEqual([state.bag.get(3),b.queue[0]],[count,0])
+  b.units[0].person.life=1
+  const [event]=act(b,state,data,{type:'item',item:3})
+  assert.ok(event.changes.life>0)
+  assert.equal(state.bag.get(3)??0,count-1)
+  b.queue=[2]
+  assert.throws(()=>act(b,state,data,{type:'item',item:3}))
+})
+test('群战：同样的随机数，同样的过程',()=>{
+  const once=()=>{
+    const state=party(6),rng=seeded(9),b=setup(state,data,5,[0,1],rng)
+    autoplay(b,state,data,rng)
+    return JSON.stringify([b,finish(b,data,rng)])
+  }
+  assert.equal(once(),once())
+  // A battle can be written down half way and go on.
+  const state=party(6),b=setup(state,data,5,[0,1],seeded(9))
+  for(let i=0;i<9;i++){const {to,action}=choose(b,state,data);move(b,data,onTurn(b),to);act(b,state,data,action,()=>.5)}
+  const copy=JSON.parse(JSON.stringify(b))
+  assert.deepEqual(choose(copy,state,data),choose(b,state,data))
+})
+test('试玩版各场战斗自动都能赢，包括喝了毒茶的伏击',()=>{
+  const cases=[[0,()=>newGame(),[0]],[1,()=>party(0,false),[0]],
+    [1,()=>{const s=party(0,false);person(s,data,0).inner=0;return s},[0]],
+    [2,()=>party(0),[0,1]],[3,()=>party(1),[0,1]],[4,()=>party(5),[1]],[5,()=>party(6),[0,1]],[6,()=>party(6),[0,1]],[53,()=>party(6),[0,1]]]
+  for(const [war,make,ours] of cases){
+    let won=0
+    for(let seed=1;seed<=20;seed++){
+      const state=make(),rng=seeded(seed),b=setup(state,data,war,ours,rng)
+      if(autoplay(b,state,data,rng)) won++
+      const shares=finish(b,data,rng)
+      assert.ok(shares.every(s=>s.exp>=0))
+      for(const id of ours) assert.ok(person(state,data,id).life>=Math.ceil(person(state,data,id).max_life/5))
+    }
+    assert.ok(won>=19,data.wars[war].name+' '+won+'/20')
+  }
+})
+test('全部 140 场战斗都能打完',()=>{
+  data.wars.forEach((war,id)=>{
+    const state=newGame()
+    for(const n of [1,37,53,58,49]) join(state,data,n)
+    for(const n of [0,...state.team]){settle(person(state,data,n),60000,()=>.5);fresh(person(state,data,n))}
+    const rng=seeded(7),b=setup(state,data,id,war.forced?war.ours:[0,...state.team],rng)
+    assert.notEqual(autoplay(b,state,data,rng),undefined,war.name)
+  })
+})
+test('战斗人物与特效合集覆盖每一帧',()=>{
+  const sheet=path=>JSON.parse(readFileSync(new URL('./content/'+path+'.json',import.meta.url)))
+  const people=new Set([0,...data.wars.flatMap(w=>[...w.ours,...w.enemies]),
+    ...Object.values(data.events).flat().filter(i=>i[0]===10).map(i=>i[1])])
+  for(const id of people){
+    const p=data.people[id],{tiles,frames}=sheet('fighters/'+String(p.head).padStart(3,'0'))
+    assert.ok(p.anim.some(n=>n>0),p.name)
+    for(let i=0;i<4*p.anim.reduce((a,b)=>a+b);i++) assert.ok(tiles[frames[i]],p.name+' '+i)
+  }
+  effects.forEach((length,i)=>{
+    const {tiles,frames}=sheet('effects/'+String(i).padStart(2,'0'))
+    assert.equal(frames.length,length)
+    assert.ok(frames.every(f=>tiles[f]))
+  })
+})
+test('特效分组与图片数量一致，战场贴图齐全',()=>{
+  assert.equal(effects.reduce((a,b)=>a+b),readdirSync(new URL('../sprites/EFT/',import.meta.url)).filter(f=>f.endsWith('.png')).length)
+  for(const s of data.skills) assert.ok(effects[s.effect]>0,s.name)
+  assert.equal(effectPaths(52).at(-1),'sprites/EFT/0713.png')
+  const absent=new Set()
+  for(const map of new Set(data.wars.map(w=>w.map))){
+    const atlas=JSON.parse(readFileSync(new URL('./content/wars/war_'+String(map).padStart(3,'0')+'.json',import.meta.url)))
+    for(let i=map*8192;i<(map+1)*8192;i++) if(data.fields[i]>0){
+      const tile=data.fields[i]>>1
+      if(atlas.index[tile]===undefined){assert.ok(atlas.absent.includes(tile));absent.add(tile)}
+    }
+  }
+  // Waiting for an export from the original game, see docs/tasks/10a. Shrink this list, never grow it.
+  assert.equal(absent.size,19)
 })

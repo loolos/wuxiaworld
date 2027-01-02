@@ -13,7 +13,7 @@ function gameContent(){
       const table=value=>'export default JSON.parse('+JSON.stringify(JSON.stringify(value))+')'
       if(id==='\0virtual:game-data'){
         // The grids are far smaller as a compressed file, see ui/assets.ts.
-        const {grids,...data}=loadData()
+        const {grids,fields,...data}=loadData()
         return table(data)
       }
       if(id==='\0virtual:game-atlases') return table(atlases(playable))

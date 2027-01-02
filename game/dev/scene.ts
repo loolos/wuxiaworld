@@ -13,7 +13,7 @@ const number=(key:string,fallback:number)=>{
   const value=Number(params.get(key)||NaN)
   return Number.isFinite(value)?value:fallback
 }
-data.grids=await loadGrids()
+Object.assign(data,await loadGrids())
 const state=newGame(),canvas=document.querySelector('canvas')!
 state.scene=number('id',0)
 const {entry}=data.scenes[state.scene]

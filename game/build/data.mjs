@@ -65,11 +65,15 @@ export function loadData(){
   return {
     people:json('data/person.json').map(person),
     items:json('data/thing.json').map(item),
-    skills:json('data/wugong.json').map(w=>({name:w.name,type:w.type,cost:w.inner_cost,power:seq(10).map(i=>w['attack_'+i])})),
+    skills:json('data/wugong.json').map(w=>({name:w.name,type:w.type,cost:w.inner_cost,power:seq(10).map(i=>w['attack_'+i]),
+      area:w.attack_range,range:seq(10).map(i=>w['move_range_'+i]),blast:seq(10).map(i=>w['kill_range_'+i]),effect:w.anim_sfx,
+      poison:w.poison_points,drains:w.damage_type===1,drain:seq(10).map(i=>w['drain_inner_'+i])})),
     wars:json('data/war.json').map(w=>({name:w.name,map:w.map,exp:w.exp,
       ours:seq(6).map(i=>Math.max(w['manual_'+i],w['auto_'+i])).filter(id=>id>=0),
       forced:w.auto_1>=0,
-      enemies:seq(20).map(i=>w['enemy_'+i]).filter(id=>id>=0)})),
+      places:seq(6).filter(i=>w.auto_1<0||w['auto_'+i]>=0).map(i=>({x:w['my_x'+i],y:w['my_y'+i]})),
+      enemies:seq(20).map(i=>w['enemy_'+i]).filter(id=>id>=0),
+      enemyPlaces:seq(20).filter(i=>w['enemy_'+i]>=0).map(i=>({x:w['enemy_x'+i],y:w['enemy_y'+i]}))})),
     scenes:json('flow/scenes.json').map(s=>({name:s.name,...door(doors[s.scene]),slots:slotTable(table,s.scene)})),
     events:Object.fromEntries(read('kdef/events.jsonl').trim().split('\n').map(line=>{
       const {event,instructions}=JSON.parse(line)
@@ -77,7 +81,8 @@ export function loadData(){
     })),
     talk:Object.fromEntries([...read('talk/talk.txt').matchAll(/^\[(\d+)\] (.*)$/gm)].map(m=>[m[1],m[2].replaceAll('*','')])),
     walkers:Object.fromEntries(report.MMAP.entries.filter(e=>e.slot>=2501&&e.slot<=2528).map(e=>[e.slot,[e.xoff,e.yoff]])),
-    grids:grid('scenes')
+    grids:grid('scenes'),
+    fields:grid('wars')
   }
 }
 const atlasPath=id=>`game/content/scenes/scene_${pad(id,3)}.png`

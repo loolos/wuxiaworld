@@ -538,7 +538,7 @@ const keys=['d','s','a','w']
 const arrows=['arrowright','arrowdown','arrowleft','arrowup']
 async function init(){
   show('正在载入雪山…')
-  data.grids=await loadGrids()
+  Object.assign(data,await loadGrids())
   try{
     const saved=loadSave(localStorage,data,replayVisits)
     if(saved && views[saved.scene]) state=saved

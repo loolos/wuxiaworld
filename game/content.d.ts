@@ -1,5 +1,5 @@
 declare module 'virtual:game-data' {
-  /** `grids` arrives separately, see loadGrids() in ui/assets.ts. */
+  /** `grids` and `fields` arrive separately, see loadGrids() in ui/assets.ts. */
   const data:import('./core/types').GameData
   export default data
 }
