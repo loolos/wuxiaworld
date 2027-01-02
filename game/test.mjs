@@ -13,11 +13,11 @@ import {checkpoint,give,join,leave,person,slotsOf,SLOTS,visit} from './core/stat
 import {missing,run} from './core/vm.ts'
 import {picture} from './core/scene.ts'
 import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
-import {arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
-import {blades} from './content/books.ts'
+import {arrival,finishVisit,hint,newGame,openVisit,placeName,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {blades,owned} from './content/books.ts'
 import {views} from './content/scenes.ts'
 import {farewell,mayLeave} from './content/team.ts'
-import {enter} from './content/places.ts'
+import {enter,mapped} from './content/places.ts'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey.ts'
 
 const data=loadData()
@@ -422,6 +422,26 @@ test('苗人鳳只在屋内养伤，旧存档里院中的那个也会移走',()=
   assert.equal(slotsOf(resumed,data,24)[1].anim[0],-1)
   replayVisits(resumed,data,6)
   check(resumed)
+})
+test('小地图地点：目标、去过的和开放的场景都显示',()=>{
+  const state=newGame()
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50])
+  assert.deepEqual(mapped(state,data,64),[0,5,24,49,50,64])
+  state.visited.push(59)
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50,59])
+  state.opened=data.scenes.map((_,i)=>i)
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50,59,64,79])
+})
+test('天书计数与两个山洞的名称',()=>{
+  const state=newGame()
+  assert.equal(owned(state),0)
+  for(const id of [143,144,145,157,158]) give(state,id,1)
+  assert.equal(owned(state),3)
+  assert.deepEqual([5,79,7].map(id=>placeName(data,id)),['雪山山洞','北方山洞','山洞'])
+  state.opened=[5,79]
+  state.bag.delete(157)
+  for(const id of [187,188]) give(state,id,1)
+  assert.deepEqual(trips(state,data).map(t=>[t.label,t.scene]),[['去北方山洞',79]])
 })
 test('操作码 38：整个场景替换同一贴图，并写进存档',()=>{
   const state=newGame()

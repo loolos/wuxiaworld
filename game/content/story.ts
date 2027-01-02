@@ -3,7 +3,7 @@ import {settle} from '../core/battle.ts'
 import {run,type Script} from '../core/vm.ts'
 import {newState,person,slotsOf,type State} from '../core/state.ts'
 import type {GameData,Point} from '../core/types'
-import {blades} from './books.ts'
+import {blades,owned} from './books.ts'
 
 export const HERO=0,HU=1
 export const start:{scene:number,player:Point}={scene:0,player:{x:24,y:20}}
@@ -63,15 +63,17 @@ export function target(state:State,data:GameData):number|undefined{
   if(state.opened.length) return blades(state,data)
   // Hu Fei has gone home after the story: go fetch him, unless the last book is in hand.
   if(!state.team.includes(HU)&&state.chapter>=visits.length)
-    return state.bag.has(145)?(state.opened.length?undefined:64):0
+    return state.bag.has(145)?64:0
   if(!state.team.includes(HU)){
     const talk=slotsOf(state,data,0)[0].triggers.空格
     if(talk===1||talk===11||state.bag.has(133)) return 0
     return 50
   }
   if(state.chapter<visits.length) return visits[state.chapter].scene
-  return state.bag.has(145)?(state.opened.length?undefined:64):5
+  return state.bag.has(145)?64:5
 }
+/** Eight places are all called 山洞 in the original. */
+export const placeName=(data:GameData,scene:number)=>({5:'雪山山洞',79:'北方山洞'} as Record<number,string>)[scene]??data.scenes[scene].name
 export type Trip={label:string,scene:number,at:Point}
 /** Places the player can walk to right now. A world map can replace this list later. */
 export function trips(state:State,data:GameData):Trip[]{
@@ -83,7 +85,7 @@ export function trips(state:State,data:GameData):Trip[]{
   if(free(state)){
     // Once the second book is in hand, Hu Fei's company no longer gates travel.
     const goal=target(state,data)
-    if(goal!==undefined) return [{label:'去'+data.scenes[goal].name,scene:goal,at:data.scenes[goal].entry}]
+    if(goal!==undefined) return [{label:'去'+placeName(data,goal),scene:goal,at:data.scenes[goal].entry}]
     return [{label:'重游雪山山洞',scene:5,at:{x:17,y:47}}]
   }
   if(!state.team.includes(HU))
@@ -102,8 +104,7 @@ export function hint(state:State,data:GameData):{title:string,text:string}{
     const goal=target(state,data)
     // In scene 5 only a target of 5 itself uses the blades hint.
     if(goal!==undefined&&(scene!==5||goal===5)){
-      const count=[144,145,146,147,148,149,150,151,152,153,154,155,156,157].filter(id=>bag.has(id)).length
-      const title='寻找鴛鴦刀 · 已得 '+count+' 本天书'
+      const title='寻找鴛鴦刀 · 已得 '+owned(state)+' 本天书'
       if(goal===59) return {title,text:scene===59?'木箱在（14, 32）':'鴛刀据说在田伯光居'}
       if(goal===5) return {title,text:scene===5?'密室第三只宝箱（19, 14）':'鴦刀在雪山山洞的密室'}
       if(goal===79) return {title,text:scene!==79?'带两把刀去北方的山洞':state.tiles[79]?.['1,23,39']===0?'内洞宝箱（21, 12）':'石门未开：刀孔在（25, 39）和（22, 39）'}
@@ -117,7 +118,7 @@ export function hint(state:State,data:GameData):{title:string,text:string}{
       ?{title:'探索雪山山洞',text:'东面大厅西侧的石壁似有暗道（33, 17）'}
       :{title:'寻找石壁上的刀形凹洞',text:'沿雪怪身后向西，凹洞在（20, 21）'}
   }
-  if(state.opened.length) return {title:'已得 '+[144,145,146,147,148,149,150,151,152,153,154,155,156,157].filter(id=>bag.has(id)).length+' 本天书',text:''}
+  if(state.opened.length) return {title:'已得 '+owned(state)+' 本天书',text:''}
   if(bag.has(145)) return scene===64?{title:'与南賢交谈',text:''}:{title:'已得《飛狐外傳》《雪山飛狐》',text:'去南賢居打听其余天书的下落'}
   if(state.team.includes(HU)){
     if(chapter===visits.length) return {title:'已得《飛狐外傳》与冷月宝刀',text:'胡斐身上的闖王軍刀，或与雪山山洞有关'}

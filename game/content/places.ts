@@ -30,3 +30,8 @@ export function enter(state:State,data:GameData,scene:number):Entry{
   if(goal!==undefined) return {kind:'closed',text:'此刻应前往'+data.scenes[goal].name}
   return {kind:'closed',text:'此处暂时无事'}
 }
+/** Scenes the minimap shows: the first story's, the goal, and any that are open or visited. */
+export function mapped(state:State,data:GameData,goal?:number):number[]{
+  return Object.keys(views).map(Number).filter(id=>data.scenes[id].gates.length>0&&
+    ([0,5,24,49,50].includes(id)||id===goal||state.visited.includes(id)||state.opened.includes(id)))
+}

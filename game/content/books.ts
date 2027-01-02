@@ -2,6 +2,9 @@
 import {slotsOf,type State} from '../core/state.ts'
 import type {GameData} from '../core/types'
 
+/** How many of the fourteen books (items 144 to 157) are in hand. */
+export const owned=(state:State)=>[...state.bag.keys()].filter(id=>id>=144&&id<=157).length
+
 /** Next destination for the 鴛鴦刀 chain, or undefined when the book is in hand. */
 export function blades(state:State,data:GameData):number|undefined{
   const slots=slotsOf(state,data,79)
