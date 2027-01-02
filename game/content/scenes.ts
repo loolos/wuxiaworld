@@ -10,7 +10,8 @@ const ore:[string,string]=['硝石','已取']
 export const views:Record<number,SceneView>={
   0:{labels:{0:['胡斐','同行'],2:box,3:box},people:[0]},
   5:{labels:{7:box,8:['凹洞','已开'],9:['书册','已取'],10:treasure,11:treasure,12:treasure,13:treasure,14:ore,15:ore,16:ore}},
-  24:{labels:{}},
-  49:{labels:{}},
-  50:{labels:{1:['阎基','阎基'],2:['刀谱','已取'],3:box,4:box},people:[1]}
+  24:{labels:{8:['苗人凤','苗人凤'],10:['柜子','已取']},people:[8]},
+  49:{labels:{0:['蓝花','已取'],2:['程灵素','同行'],3:['药柜','已取']},people:[2]},
+  50:{labels:{1:['阎基','阎基'],2:['刀谱','已取'],3:box,4:box},people:[1]},
+  64:{labels:{0:['南賢','南賢'],1:['柜子','已取'],2:['镜子','镜子']},people:[0]}
 }

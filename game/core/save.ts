@@ -58,6 +58,7 @@ export function deserialize(text:string,data:GameData):State|undefined{
     if(base) people[+id]={...base,...(saved as Person)}
   }
   return {...raw,bag:new Map(raw.bag),slots,visited,people,
+    opened:Array.isArray(raw.opened)?raw.opened:[],
     world:validWorldPoint(raw.world)?raw.world:undefined,
     door:validWorldPoint(raw.door)?raw.door:undefined}
 }

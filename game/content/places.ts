@@ -1,6 +1,8 @@
 import type {State} from '../core/state.ts'
 import type {GameData} from '../core/types'
-import {HU,ready,talked,target,visits} from './story.ts'
+import {person} from '../core/state.ts'
+import {free,HU,ready,talked,target,visits} from './story.ts'
+import {views} from './scenes.ts'
 
 export type Entry=
   | {kind:'scene',scene:number} // walk into the scene
@@ -14,6 +16,13 @@ export function enter(state:State,data:GameData,scene:number):Entry{
   if(state.team.includes(HU)&&visits[state.chapter]?.scene===scene&&ready(state.chapter,state.bag)) return {kind:'visit'}
   if(scene===50&&talked(state,data)&&!state.team.includes(HU)&&state.chapter<visits.length) return {kind:'scene',scene}
   if(scene===5&&state.team.includes(HU)&&state.chapter===visits.length) return {kind:'scene',scene}
+  if(scene===64&&free(state)) return {kind:'scene',scene}
+  if(state.opened.includes(scene)){
+    if(!(scene in views)) return {kind:'closed',text:'此处尚未开放'}
+    if((scene===2||scene===38)&&![0,...state.team].some(id=>person(state,data,id).lightness>=70))
+      return {kind:'closed',text:'山势险峻，要有人轻功达到 70 才能上去'}
+    return {kind:'scene',scene}
+  }
   if(![5,24,49,50].includes(scene)) return {kind:'closed',text:'此处尚未开放'}
   const visit=visits[state.chapter]
   if(target(state,data)===scene&&visit?.item&&!state.bag.has(visit.item)) return {kind:'closed',text:'还缺'+data.items[visit.item].name}

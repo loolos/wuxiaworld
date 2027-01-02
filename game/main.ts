@@ -146,7 +146,13 @@ function move(index:number){
   }
   clearTimeout(idleTimer)
   idleTimer=window.setTimeout(()=>{step=0;draw()},130)
-  if(entered) begin(entered.triggers.路过!,entered.slot)
+  if(entered){
+    const walking=goal
+    begin(entered.triggers.路过!,entered.slot)
+    // A silent script (e.g. stepping through the poisoned thicket with the flower)
+    // is over by now: keep walking instead of letting begin() drop the goal.
+    if(script===undefined&&walking&&!isExit(state,data,p)) goal=walking
+  }
   // A silent script on the gate cell is over by now and must not swallow the exit.
   if(script||busy) return
   if(moved && isExit(state,data,p)){stopWalking();void guard(leave())}
