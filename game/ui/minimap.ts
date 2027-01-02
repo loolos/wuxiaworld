@@ -1,10 +1,10 @@
+import {mapped} from '../content/places'
+import {placeName} from '../content/story'
 import minimapUrl from '../content/world/minimap.webp?url'
 import {minimapPoint} from '../core/worldmap'
 import type {State} from '../core/state'
 import type {GameData,Point} from '../core/types'
 
-/** The only scenes with a main-map presence. Others are not open yet. */
-const OPEN=[0,5,24,49,50]
 type Host={
   state:State,data:GameData,goal?:number
   /** Dialogue and battle allow looking, not teleporting. */
@@ -79,13 +79,13 @@ export function openMinimap({state,data,goal,canTeleport,onTeleport,onClose}:Hos
   dialog!.addEventListener('close',onClose,{once:true})
   const playerCell=state.world??data.scenes[state.scene].gates[0]??state.player
   sheet.replaceChildren(dialog!.querySelector<HTMLImageElement>('img')!)
-  const places=OPEN.filter(id=>data.scenes[id]?.gates.length)
+  const places=mapped(state,data,goal)
   for(const id of places){
     const gate=data.scenes[id].gates[0]
     const visited=state.visited.includes(id)
     const kind=id===goal?'goal':visited?'visited':'open'
     const go=()=>{dialog!.close();onTeleport(id)}
-    sheet.append(marker(gate,kind,data.scenes[id].name,visited&&canTeleport?go:undefined))
+    sheet.append(marker(gate,kind,placeName(data,id),visited&&canTeleport?go:undefined))
   }
   const here=marker(playerCell,'here','你现在的位置')
   here.style.pointerEvents='none'
@@ -104,7 +104,7 @@ export function openMinimap({state,data,goal,canTeleport,onTeleport,onClose}:Hos
     const el=document.createElement('button')
     el.type='button'
     el.disabled=!canTeleport
-    el.textContent=data.scenes[id].name
+    el.textContent=placeName(data,id)
     el.onclick=()=>{dialog!.close();onTeleport(id)}
     list.append(el)
   }

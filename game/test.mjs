@@ -13,9 +13,11 @@ import {checkpoint,give,join,leave,person,slotsOf,SLOTS,visit} from './core/stat
 import {missing,run} from './core/vm.ts'
 import {picture} from './core/scene.ts'
 import {canMove,isExit,isFloor,nearby,slotAt,tileAt} from './core/world.ts'
-import {arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {arrival,finishVisit,hint,newGame,openVisit,placeName,ready,replayVisits,skipped,target,trips,visits} from './content/story.ts'
+import {blades,owned} from './content/books.ts'
+import {views} from './content/scenes.ts'
 import {farewell,mayLeave} from './content/team.ts'
-import {enter} from './content/places.ts'
+import {enter,mapped} from './content/places.ts'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey.ts'
 
 const data=loadData()
@@ -421,6 +423,26 @@ test('苗人鳳只在屋内养伤，旧存档里院中的那个也会移走',()=
   replayVisits(resumed,data,6)
   check(resumed)
 })
+test('小地图地点：目标、去过的和开放的场景都显示',()=>{
+  const state=newGame()
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50])
+  assert.deepEqual(mapped(state,data,64),[0,5,24,49,50,64])
+  state.visited.push(59)
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50,59])
+  state.opened=data.scenes.map((_,i)=>i)
+  assert.deepEqual(mapped(state,data),[0,5,24,49,50,59,64,79])
+})
+test('天书计数与两个山洞的名称',()=>{
+  const state=newGame()
+  assert.equal(owned(state),0)
+  for(const id of [143,144,145,157,158]) give(state,id,1)
+  assert.equal(owned(state),3)
+  assert.deepEqual([5,79,7].map(id=>placeName(data,id)),['雪山山洞','北方山洞','山洞'])
+  state.opened=[5,79]
+  state.bag.delete(157)
+  for(const id of [187,188]) give(state,id,1)
+  assert.deepEqual(trips(state,data).map(t=>[t.label,t.scene]),[['去北方山洞',79]])
+})
 test('操作码 38：整个场景替换同一贴图，并写进存档',()=>{
   const state=newGame()
   const count=picid=>{
@@ -679,7 +701,6 @@ test('地点规则标准答案表',()=>{
   const visitEntry={kind:'visit'}
   const unopened=closed('此处尚未开放')
   const to=n=>closed('此刻应前往'+data.scenes[n].name)
-  const idle=closed('此处暂时无事')
   const chapter=n=>()=>{const s=withHu();replayVisits(s,data,n);return s}
   const talked=()=>{
     const s=newGame()
@@ -695,35 +716,38 @@ test('地点规则标准答案表',()=>{
   }
   const rows=[
     {name:'新游戏',make:()=>newGame(),
-     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:to(0),1:unopened},target:0,trips:[0]},
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:to(0),1:unopened,64:unopened},target:0,trips:[0]},
     {name:'说过话',make:talked,
-     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:sceneEntry(50),1:unopened},target:50,trips:[50]},
+     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:sceneEntry(50),1:unopened,64:unopened},target:50,trips:[50]},
     {name:'已得刀谱',make:withManual,
-     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened},target:0,trips:[0]},
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened,64:unopened},target:0,trips:[0]},
     {name:'已还刀谱，婉拒同行',make:()=>{
        const s=withManual()
        s.scene=0
        play(event(s,10,0,{used:133}),()=>false)
        return s},
-     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened},target:0,trips:[0]},
+     entries:{0:sceneEntry(0),5:to(0),24:to(0),49:to(0),50:sceneEntry(50),1:unopened,64:unopened},target:0,trips:[0]},
     {name:'chapter 0',make:chapter(0),
-     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:visitEntry,1:unopened},target:50,trips:[]},
+     entries:{0:sceneEntry(0),5:to(50),24:to(50),49:to(50),50:visitEntry,1:unopened,64:unopened},target:50,trips:[]},
     {name:'chapter 1',make:chapter(1),
-     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened,64:unopened},target:24,trips:[]},
     {name:'chapter 2',make:chapter(2),
-     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened},target:49,trips:[]},
+     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened,64:unopened},target:49,trips:[]},
     {name:'chapter 3',make:chapter(3),
-     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened},target:49,trips:[]},
+     entries:{0:sceneEntry(0),5:to(49),24:to(49),49:visitEntry,50:to(49),1:unopened,64:unopened},target:49,trips:[]},
     {name:'chapter 4',make:chapter(4),
-     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened,64:unopened},target:24,trips:[]},
     {name:'chapter 5',make:chapter(5),
-     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+     entries:{0:sceneEntry(0),5:to(24),24:visitEntry,49:to(24),50:to(24),1:unopened,64:unopened},target:24,trips:[]},
     {name:'chapter 4，去掉 137',make:()=>{const s=withHu();replayVisits(s,data,4);s.bag.delete(137);return s},
-     entries:{0:sceneEntry(0),5:to(24),24:closed('还缺'+data.items[137].name),49:to(24),50:to(24),1:unopened},target:24,trips:[]},
+     entries:{0:sceneEntry(0),5:to(24),24:closed('还缺'+data.items[137].name),49:to(24),50:to(24),1:unopened,64:unopened},target:24,trips:[]},
     {name:'chapter 6',make:chapter(6),
-     entries:{0:sceneEntry(0),5:sceneEntry(5),24:to(5),49:to(5),50:to(5),1:unopened},target:5,trips:[5]},
+     entries:{0:sceneEntry(0),5:sceneEntry(5),24:to(5),49:to(5),50:to(5),1:unopened,64:unopened},target:5,trips:[5]},
     {name:'chapter 6，有 145',make:()=>{const s=withHu();replayVisits(s,data,6);s.bag.set(145,1);return s},
-     entries:{0:sceneEntry(0),5:sceneEntry(5),24:idle,49:idle,50:idle,1:unopened},target:undefined,trips:[5]},
+     entries:{0:sceneEntry(0),5:sceneEntry(5),24:to(64),49:to(64),50:to(64),1:unopened,64:sceneEntry(64)},target:64,trips:[64]},
+    {name:'chapter 6，有 145，胡斐已离队',make:()=>{
+       const s=withHu();replayVisits(s,data,6);s.bag.set(145,1);play(event(s,950,0));return s},
+     entries:{0:sceneEntry(0),5:to(64),24:to(64),49:to(64),50:to(64),1:unopened,64:sceneEntry(64)},target:64,trips:[64]},
   ]
   for(const row of rows){
     for(const [sceneText,expected] of Object.entries(row.entries))
@@ -1090,13 +1114,306 @@ test('事件 950 离队后状态符合第 3 节表格，951 归队保留武功',
   assert.deepEqual(enter(state,data,50),{kind:'closed',text:'此刻应前往胡斐居'})
   assert.equal(hint(state,data).title,'胡斐在家中等候')
   state.bag.set(145,1)
-  assert.equal(target(state,data),undefined)
-  assert.deepEqual(enter(state,data,5),{kind:'closed',text:'此处暂时无事'})
-  assert.deepEqual(enter(state,data,50),{kind:'closed',text:'此处暂时无事'})
-  assert.deepEqual(hint(state,data),{title:'已得《飛狐外傳》《雪山飛狐》',text:'十四天书已得其二'})
+  assert.equal(target(state,data),64)
+  assert.deepEqual(enter(state,data,5),{kind:'closed',text:'此刻应前往南賢居'})
+  assert.deepEqual(enter(state,data,50),{kind:'closed',text:'此刻应前往南賢居'})
+  assert.deepEqual(hint(state,data),{title:'已得《飛狐外傳》《雪山飛狐》',text:'去南賢居打听其余天书的下落'})
   play(event(state,951,0))
   assert.deepEqual(state.team,[1])
   assert.deepEqual(person(state,data,1).skills,[[67,900],[1,50]])
+})
+const twoBooks=()=>{const s=withHu();replayVisits(s,data,6);s.bag.set(145,1);return s}
+test('views 的键与 playable.json 的 scenes 完全相同',()=>{
+  assert.deepEqual(Object.keys(views).map(Number).sort((a,b)=>a-b),[...playable.scenes].sort((a,b)=>a-b))
+})
+test('事件 821 开放世界：98 个场景，不含 75、80',()=>{
+  const state=twoBooks()
+  state.scene=64
+  play(event(state,821,0))
+  assert.equal(state.opened.length,98)
+  assert.ok(!state.opened.includes(75)&&!state.opened.includes(80))
+  for(const scene of [5,24,49,50,64]) assert.deepEqual(enter(state,data,scene),{kind:'scene',scene})
+  assert.deepEqual(enter(state,data,1),{kind:'closed',text:'此处尚未开放'})
+  // 11b: once the world is open, target() follows the 鴛鴦刀 chain.
+  assert.equal(target(state,data),59)
+  play(event(state,950,0))
+  assert.deepEqual(state.team,[])
+  for(const scene of [5,24,49,50,64]) assert.deepEqual(enter(state,data,scene),{kind:'scene',scene})
+})
+test('操作码 39 先开放 75 后运行 821：99 个场景',()=>{
+  const changed={...data,events:{...data.events,999:[[39,75],[7]]}}
+  const state=twoBooks()
+  state.scene=64
+  play(run({state,data:changed,scene:64,slot:0},999))
+  play(event(state,821,0))
+  assert.equal(state.opened.length,99)
+  assert.ok(state.opened.includes(75)&&!state.opened.includes(80))
+})
+test('南賢居入口 (26,49) 寻路到南賢 (19,22) 的邻格',()=>{
+  const state=at(64,26,49)
+  const path=route(state.player,{x:19,y:22},p=>canMove(state,data,p))
+  assert.ok(path.length>0)
+  let p={...state.player}
+  for(const d of path) p={x:p.x+directions[d][0],y:p.y+directions[d][1]}
+  assert.equal(Math.abs(p.x-19)+Math.abs(p.y-22),1)
+})
+test('南賢居：对话前柜子只有训话，对话后得罗盘与品德镜',()=>{
+  const state=twoBooks()
+  state.scene=64
+  const bagBefore=[...state.bag]
+  assert.deepEqual(lines(play(event(state,823,1))),[2701])
+  assert.deepEqual([...state.bag],bagBefore)
+  play(event(state,821,0))
+  assert.equal(slotsOf(state,data,64)[1].triggers.空格,824)
+  assert.equal(slotsOf(state,data,64)[2].triggers.空格,825)
+  play(event(state,824,1))
+  assert.equal(state.bag.get(182),1)
+  assert.ok(play(event(state,825,2)).some(c=>c.type==='note'&&c.text.includes('品德')))
+})
+test('智慧果在南賢处消耗 1 个并给出提示，触发 701 变 702',()=>{
+  const state=twoBooks()
+  state.scene=64
+  state.bag.set(186,2)
+  play(event(state,821,0))
+  assert.equal(slotsOf(state,data,64)[0].triggers.物品,701)
+  const log=play(event(state,701,0,{used:186}))
+  assert.equal(state.bag.get(186),1)
+  assert.ok(lines(log).includes(2601))
+  assert.equal(slotsOf(state,data,64)[0].triggers.物品,702)
+})
+test('重访苗人鳳居柜子得藏宝图与智慧果 ×2',()=>{
+  const state=withHu()
+  replayVisits(state,data,6)
+  state.scene=24
+  play(event(state,slotsOf(state,data,24)[10].triggers.空格,10))
+  assert.equal(state.bag.get(175),1)
+  assert.equal(state.bag.get(186),2)
+})
+test('药王莊没拿蓝花踏上 (29,43) 昏倒醒在 (30,49)，先拿花则平安',()=>{
+  const state=withHu()
+  replayVisits(state,data,6)
+  state.scene=49
+  state.player={x:29,y:43}
+  const log=play(event(state,37,1))
+  assert.deepEqual(state.player,{x:30,y:49})
+  assert.deepEqual(lines(log),[139,140])
+  const withFlower=withHu()
+  replayVisits(withFlower,data,6)
+  withFlower.scene=49
+  withFlower.player={x:29,y:43}
+  withFlower.bag.set(173,1)
+  play(event(withFlower,37,1))
+  assert.deepEqual(withFlower.player,{x:29,y:43})
+  assert.equal(slotsOf(withFlower,data,49)[1].triggers.路过,undefined)
+})
+test('程灵素答应入队：品德 60 变 61，team 为 [1,2]，离队后可归队',()=>{
+  const state=withHu()
+  replayVisits(state,data,6)
+  state.scene=49
+  person(state,data,0).morality=60
+  play(event(state,42,2))
+  assert.deepEqual(state.team,[1,2])
+  assert.equal(person(state,data,0).morality,61)
+  play(event(state,952,2))
+  assert.deepEqual(state.team,[1])
+  assert.equal(slotsOf(state,data,49)[2].triggers.空格,953)
+  play(event(state,953,2))
+  assert.deepEqual(state.team,[1,2])
+})
+test('两本书完成到程灵素入队：真实寻路到南賢、开放、拿花、邀请',()=>{
+  const state=twoBooks()
+  // From Hu Fei's home gate on the main map to Nanxian's gate.
+  const path=worldRoute(world,data,{x:84,y:93},data.scenes[64].gates[0])
+  assert.ok(path.length>0)
+  let p={x:84,y:93}
+  for(const d of path) p={x:p.x+directions[d][0],y:p.y+directions[d][1]}
+  assert.ok(data.scenes[64].gates.some(g=>g.x===p.x&&g.y===p.y))
+  assert.deepEqual(enter(state,data,64),{kind:'scene',scene:64})
+  state.scene=64
+  play(event(state,821,0))
+  assert.equal(state.opened.length,98)
+  assert.deepEqual(enter(state,data,49),{kind:'scene',scene:49})
+  state.scene=49
+  play(event(state,36,0))
+  assert.equal(state.bag.get(173),1)
+  person(state,data,0).morality=60
+  play(event(state,42,2))
+  assert.deepEqual(state.team,[1,2])
+  assert.equal(person(state,data,0).morality,61)
+})
+test('旧存档持有两本书、没去过南賢居：往返后可直接去南賢居',()=>{
+  const raw=JSON.parse(serialize(twoBooks(),data))
+  delete raw.opened
+  const back=deserialize(JSON.stringify(raw),data)
+  assert.deepEqual(back.opened,[])
+  assert.equal(target(back,data),64)
+  assert.deepEqual(enter(back,data,64),{kind:'scene',scene:64})
+  assert.deepEqual(trips(back,data).map(t=>[t.label,t.scene]),[['去南賢居',64]])
+})
+test('程灵素在 fighters 里，战斗图片已登记且文件存在',()=>{
+  assert.ok(playable.fighters.includes(2))
+  const paths=imagePaths(data,playable).filter(p=>p.startsWith('sprites/FIGHT002/'))
+  assert.ok(paths.length>0)
+  for(const path of paths) assert.ok(existsSync(new URL('../'+path,import.meta.url)),path)
+})
+const openedState=()=>{
+  const s=twoBooks()
+  s.scene=64
+  play(event(s,821,0))
+  return s
+}
+test('blades() 标准答案表',()=>{
+  const make=()=>{
+    const s=newGame()
+    s.scene=79
+    return s
+  }
+  const inserted=(s,slot)=>{delete slotsOf(s,data,79)[slot].triggers.物品}
+  assert.equal(blades(make(),data),59,'两把刀都没有')
+  {const s=make();give(s,187,1);assert.equal(blades(s,data),5,'只有鴛刀')}
+  {const s=make();give(s,188,1);assert.equal(blades(s,data),59,'只有鴦刀')}
+  {const s=make();give(s,187,1);give(s,188,1);assert.equal(blades(s,data),79,'两把都有')}
+  {const s=make();inserted(s,0);assert.equal(blades(s,data),5,'鴛刀已插入，没有鴦刀')}
+  {const s=make();inserted(s,1);give(s,187,1);assert.equal(blades(s,data),79,'鴦刀已插入，行囊里有鴛刀')}
+  {const s=make();inserted(s,0);inserted(s,1);assert.equal(blades(s,data),79,'门已开，书未取')}
+  {const s=make();give(s,157,1);assert.equal(blades(s,data),undefined,'已得书')}
+  {const s=make();delete slotsOf(s,data,79)[2].triggers.空格;assert.equal(blades(s,data),undefined,'宝箱已取')}
+})
+test('世界开放后 target() 与 hint() 跟随鴛鴦刀',()=>{
+  const s=openedState()
+  assert.equal(target(s,data),59)
+  s.world={x:84,y:93}
+  assert.deepEqual(trips(s,data).map(t=>t.scene),[59])
+  delete s.world
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'鴛刀据说在田伯光居'})
+  s.scene=59
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'木箱在（14, 32）'})
+  give(s,187,1)
+  assert.equal(target(s,data),5)
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'鴦刀在雪山山洞的密室'})
+  s.scene=5
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'密室第三只宝箱（19, 14）'})
+  give(s,188,1)
+  assert.equal(target(s,data),79)
+  assert.deepEqual(hint(s,data),{title:'已得《雪山飛狐》',text:'密室中还有四只宝箱，取完可回胡斐居'})
+  s.scene=79
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'石门未开：刀孔在（25, 39）和（22, 39）'})
+  s.tiles[79]={'1,23,39':0,'1,24,39':0}
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'内洞宝箱（21, 12）'})
+  s.scene=0
+  assert.deepEqual(hint(s,data),{title:'寻找鴛鴦刀 · 已得 2 本天书',text:'带两把刀去北方的山洞'})
+  give(s,157,1)
+  assert.equal(target(s,data),undefined)
+  assert.deepEqual(hint(s,data),{title:'已得 3 本天书',text:''})
+})
+test('田伯光居与山洞真实寻路步数',()=>{
+  const state=Object.assign(newGame(),{scene:59,player:{x:24,y:43}})
+  assert.equal(route(state.player,slotsOf(state,data,59)[1],p=>canMove(state,data,p),1).length,20)
+  assert.equal(route(state.player,slotsOf(state,data,59)[0],p=>canMove(state,data,p),1).length,34)
+  const cave=Object.assign(newGame(),{scene:79,player:{...data.scenes[79].entry}})
+  const before=[0,1,4,5].map(slot=>route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length)
+  assert.deepEqual(before,[11,8,10,31])
+  for(const slot of [2,3,6]) assert.equal(route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length,0,'开门前 '+slot)
+  cave.tiles[79]={'1,23,39':0,'1,24,39':0}
+  assert.deepEqual([2,3,6].map(slot=>route(cave.player,slotsOf(cave,data,79)[slot],p=>canMove(cave,data,p),1).length),[54,49,47])
+})
+test('两种插刀顺序都开门，行囊里没有 187、188，存档往返后能继续',()=>{
+  for(const first of [187,188]){
+    const second=first===187?188:187
+    const state=newGame()
+    state.scene=79
+    give(state,187,1);give(state,188,1)
+    const firstEvent=first===187?647:649,secondEvent=first===187?650:648
+    const firstSlot=first===187?0:1,secondSlot=first===187?1:0
+    play(event(state,firstEvent,firstSlot,{used:first}))
+    assert.equal(state.bag.has(first),false)
+    // The first hole's triggers are cleared; the other hole's trigger advances by one.
+    assert.equal(slotsOf(state,data,79)[firstSlot].triggers.物品,undefined)
+    assert.equal(slotsOf(state,data,79)[secondSlot].triggers.物品,secondEvent)
+    assert.equal(state.tiles[79],undefined)
+    // Only one blade inserted: a save/load round trip keeps the state.
+    const back=deserialize(serialize(state,data),data)
+    assert.equal(blades(back,data),79)
+    assert.equal(slotsOf(back,data,79)[firstSlot].triggers.物品,undefined)
+    assert.equal(slotsOf(back,data,79)[secondSlot].triggers.物品,secondEvent)
+    play(event(back,secondEvent,secondSlot,{used:second}))
+    assert.equal(back.bag.has(187),false)
+    assert.equal(back.bag.has(188),false)
+    assert.deepEqual(back.tiles[79],{'1,23,39':0,'1,24,39':0})
+    assert.equal(slotsOf(back,data,79)[0].triggers.物品,undefined)
+    assert.equal(slotsOf(back,data,79)[1].triggers.物品,undefined)
+  }
+})
+test('田伯光三种结果：同行、拒绝后战斗、队伍满员，战败 yield defeat',()=>{
+  const joined=newGame();joined.scene=59;joined.team=[1]
+  play(event(joined,304,0),()=>true)
+  assert.deepEqual(joined.team,[1,29])
+  assert.equal(person(joined,data,0).morality,44)
+  assert.deepEqual(slotsOf(joined,data,59)[0].triggers,{})
+  assert.equal(slotsOf(joined,data,59)[0].block,0)
+  const won=newGame();won.scene=59;won.team=[1]
+  const wonLog=play(event(won,304,0),v=>v.type==='battle'||v.about==='battle')
+  assert.ok(wonLog.some(c=>c.type==='battle'&&c.war===53))
+  assert.equal(slotsOf(won,data,59)[0].triggers.空格,305)
+  assert.equal(person(won,data,0).fame,1)
+  const declined=newGame();declined.scene=59;declined.team=[1]
+  const declinedLog=play(event(declined,304,0),()=>false)
+  assert.ok(!declinedLog.some(c=>c.type==='battle'))
+  assert.equal(slotsOf(declined,data,59)[0].triggers.空格,306)
+  const full=newGame();full.scene=59;full.team=[1,2,9,16,17]
+  assert.ok(lines(play(event(full,304,0),()=>true)).includes(175))
+  assert.deepEqual(full.team,[1,2,9,16,17])
+  const lost=newGame();lost.scene=59;lost.team=[1]
+  const lostLog=play(event(lost,304,0),v=>v.type==='ask'&&v.about==='battle')
+  assert.ok(lostLog.some(c=>c.type==='defeat'))
+  assert.deepEqual(lost.team,[1])
+})
+test('田伯光战斗 53 与人物 29 已登记，战斗图片文件存在',()=>{
+  assert.ok(playable.wars.includes(53))
+  assert.ok(playable.fighters.includes(29))
+  const paths=imagePaths(data,playable).filter(p=>p.startsWith('sprites/FIGHT029/'))
+  assert.ok(paths.length>0)
+  for(const path of paths) assert.ok(existsSync(new URL('../'+path,import.meta.url)),path)
+})
+test('从 11a 结束状态：真实寻路取两把刀、插刀、拿《鴛鴦刀》',()=>{
+  let state=openedState()
+  assert.equal(target(state,data),59)
+  state.scene=59
+  state.player={...data.scenes[59].entry}
+  assert.ok(reach(state,slotsOf(state,data,59)[1],1).ok)
+  play(event(state,918,1))
+  assert.deepEqual([state.bag.get(187),state.bag.get(105)],[1,5])
+  assert.equal(blades(state,data),5)
+  state.scene=5
+  state.player={x:17,y:47}
+  assert.ok(reach(state,{x:22,y:37}).seen.includes(0))
+  play(event(state,49,0))
+  play(event(state,51,7))
+  assert.ok(reach(state,{x:20,y:22}).seen.includes(6))
+  play(event(state,50,6))
+  play(event(state,53,8,{used:135}))
+  assert.ok(reach(state,slotsOf(state,data,5)[11],1).ok)
+  play(event(state,56,11))
+  assert.equal(state.bag.get(188),1)
+  assert.equal(blades(state,data),79)
+  state=deserialize(serialize(state,data),data)
+  state.scene=79
+  state.player={...data.scenes[79].entry}
+  assert.ok(reach(state,slotsOf(state,data,79)[0],1).ok)
+  play(event(state,647,0,{used:187}))
+  assert.equal(state.bag.has(187),false)
+  state=deserialize(serialize(state,data),data)
+  assert.equal(blades(state,data),79)
+  assert.equal(slotsOf(state,data,79)[1].triggers.物品,650)
+  assert.ok(reach(state,slotsOf(state,data,79)[1],1).ok)
+  play(event(state,650,1,{used:188}))
+  assert.equal(state.bag.has(188),false)
+  assert.deepEqual(state.tiles[79],{'1,23,39':0,'1,24,39':0})
+  assert.ok(reach(state,slotsOf(state,data,79)[2],1).ok)
+  play(event(state,651,2))
+  assert.equal(state.bag.get(157),1)
+  assert.equal(blades(state,data),undefined)
+  assert.equal(target(state,data),undefined)
 })
 test('事件 951 队伍已满时出现对白 175，人数不变',()=>{
   const state=newGame()

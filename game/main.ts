@@ -12,7 +12,8 @@ import {run,rest as restTeam,type Command,type Script,type Context} from './core
 import {canMove,distance,isExit,nearby,slotAt} from './core/world'
 import {animated} from './core/scene'
 import {canStand,doorstep} from './core/worldmap'
-import {HERO,arrival,finishVisit,hint,newGame,openVisit,ready,replayVisits,skipped,start,talked,target,trips,useText,visits,type Visit} from './content/story'
+import {owned} from './content/books'
+import {HERO,arrival,finishVisit,hint,newGame,openVisit,placeName,ready,replayVisits,skipped,start,talked,target,trips,useText,visits,type Visit} from './content/story'
 import {views} from './content/scenes'
 import {bearing,goHome,shelter,stepIn,stepOut,travelTo,warpTo} from './content/journey'
 import {enter} from './content/places'
@@ -66,7 +67,7 @@ function draw(){
   const outside=visit?undefined:state.world
   if(outside&&world) drawWorld(canvas,{state,data,assets:world,step:roam.step,goal:roam.goal,target:target(state,data)})
   else drawScene(canvas,{state,data,step,goal,visit})
-  const name=outside?'江湖':data.scenes[visit?.scene??state.scene].name
+  const name=outside?'江湖':placeName(data,visit?.scene??state.scene)
   $('#place').textContent=name
   $('#pos').textContent=visit?visit.label:(outside??state.player).x+' · '+(outside??state.player).y
   canvas.setAttribute('aria-label',name+'地图')
@@ -123,9 +124,9 @@ function prompt(){
 /** On the main map the prompt points at the current goal. */
 function compass(here:Point){
   const scene=target(state,data)
-  if(scene===undefined){show('江湖漫游','十四天书已得其二');return}
+  if(scene===undefined){show('江湖漫游','已得 '+owned(state)+' 本天书');return}
   const [gate]=data.scenes[scene].gates
-  show('前往'+data.scenes[scene].name+'　'+bearing(here,gate),'约 '+distance(here,gate)+' 步，也可点顶部按钮直达')
+  show('前往'+placeName(data,scene)+'　'+bearing(here,gate),'约 '+distance(here,gate)+' 步，也可点顶部按钮直达')
 }
 function stopWalking(){
   roam.halt()
@@ -146,7 +147,13 @@ function move(index:number){
   }
   clearTimeout(idleTimer)
   idleTimer=window.setTimeout(()=>{step=0;draw()},130)
-  if(entered) begin(entered.triggers.路过!,entered.slot)
+  if(entered){
+    const walking=goal
+    begin(entered.triggers.路过!,entered.slot)
+    // A silent script (e.g. stepping through the poisoned thicket with the flower)
+    // is over by now: keep walking instead of letting begin() drop the goal.
+    if(script===undefined&&walking&&!isExit(state,data,p)) goal=walking
+  }
   // A silent script on the gate cell is over by now and must not swallow the exit.
   if(script||busy) return
   if(moved && isExit(state,data,p)){stopWalking();void guard(leave())}
@@ -388,7 +395,7 @@ async function leave(){
 async function enterGate(scene:number){
   const entry=enter(state,data,scene)
   if(entry.kind==='closed'){
-    show(data.scenes[scene].name,entry.text)
+    show(placeName(data,scene),entry.text)
     return
   }
   try{await loading(sceneImages(scene))}

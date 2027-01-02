@@ -142,7 +142,8 @@ export function* run(ctx:Context,event:number):Script{
       case 51: yield {type:'say',line:2547+Math.floor(rng()*18),face:114}; break
       case 52: yield {type:'note',text:'当前品德 '+who(0).morality}; break
       case 53: yield {type:'note',text:'当前声望 '+who(0).fame}; break
-      case 54: state.opened=data.scenes.map((_,i)=>i); break
+      // Opens the world. 75 and 80 stay for opcode 39, but anything already open stays open.
+      case 54: state.opened=[...new Set([...state.opened,...data.scenes.map((_,i)=>i).filter(i=>i!==75&&i!==80)])]; break
       case 55: skip=(slotOf(-2,a).triggers.空格??-1)===b?c:d; break
       case 56: who(0).fame+=a; break
       case 59: for(const id of [...state.team]) leave(state,id); break
